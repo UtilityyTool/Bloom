@@ -10,7 +10,7 @@ import { C } from "../theme";
 import { Spinner } from "./Spinner";
 import { Switch } from "./Switch";
 import { Safe } from "./Safe";
-import { easeIn, easeOut, springOut, useTween } from "./tween";
+import { easeOut, emphasizedIn, emphasizedOut, useTween } from "./tween";
 
 const ICONS = {
   speed: "Speed",
@@ -35,15 +35,15 @@ export function Sheet(props: { visible: boolean; mode: "menu" | "report"; onClos
     }
     if (!mounted) return;
     // Slide down and fade, then unmount.
-    scrim.to(0, 180, easeIn);
-    panel.to(height, 220, easeIn, () => setMounted(false));
+    scrim.to(0, 200, emphasizedOut);
+    panel.to(height, 250, emphasizedOut, () => setMounted(false));
   }, [props.visible]);
 
   R.useEffect(() => {
     if (!mounted || !props.visible) return;
-    // Slide up with a small, friendly overshoot (runs once the views exist).
-    scrim.to(1, 200, easeOut);
-    panel.to(0, 340, springOut);
+    // Slide up the way Material 3 bottom sheets do: quick start, gentle settle, no bounce.
+    scrim.to(1, 250, easeOut);
+    panel.to(0, 400, emphasizedIn);
   }, [mounted, props.visible]);
 
   // The phone's back button closes the sheet.

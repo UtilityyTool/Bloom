@@ -12,12 +12,35 @@ declare const cancelAnimationFrame: (id: any) => void;
 
 export type Easing = (t: number) => number;
 
-/** Material 3 "expressive" entry: fast start, small overshoot, settles. */
-export const springOut: Easing = (t) => {
-  const c1 = 1.25;
-  const c3 = c1 + 1;
-  return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2);
-};
+/** A CSS-style cubic-bezier curve (the same curves Material 3 specifies). */
+export function bezier(x1: number, y1: number, x2: number, y2: number): Easing {
+  const cx = 3 * x1, bx = 3 * (x2 - x1) - cx, ax = 1 - cx - bx;
+  const cy = 3 * y1, by = 3 * (y2 - y1) - cy, ay = 1 - cy - by;
+  const xAt = (u: number) => ((ax * u + bx) * u + cx) * u;
+  const yAt = (u: number) => ((ay * u + by) * u + cy) * u;
+  const dxAt = (u: number) => (3 * ax * u + 2 * bx) * u + cx;
+  return (t: number) => {
+    if (t <= 0) return 0;
+    if (t >= 1) return 1;
+    let u = t;
+    for (let i = 0; i < 6; i++) {
+      const d = dxAt(u);
+      if (Math.abs(d) < 1e-6) break;
+      u -= (xAt(u) - t) / d;
+    }
+    u = Math.min(1, Math.max(0, u));
+    return yAt(u);
+  };
+}
+
+/** Material 3 "emphasized decelerate": for things arriving on screen (sheets sliding up). */
+export const emphasizedIn: Easing = bezier(0.05, 0.7, 0.1, 1.0);
+/** Material 3 "emphasized accelerate": for things leaving the screen. */
+export const emphasizedOut: Easing = bezier(0.3, 0.0, 0.8, 0.15);
+/** Material 3 "standard": small moves inside a component (switch thumbs). */
+export const standard: Easing = bezier(0.2, 0.0, 0, 1.0);
+/** Kept for compatibility; now the calm Material 3 curve, no overshoot. */
+export const springOut: Easing = emphasizedIn;
 export const easeOut: Easing = (t) => 1 - Math.pow(1 - t, 3);
 export const easeIn: Easing = (t) => t * t * t;
 export const linear: Easing = (t) => t;

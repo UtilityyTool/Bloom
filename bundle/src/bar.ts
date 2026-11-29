@@ -60,7 +60,7 @@ const HOST_TEXT = 6;
 function probe(top: any): string {
   if (!top) return "No screen to search.";
   // 1. Find the label texts.
-  const found: Record<string, any> = {};
+  const found: Record<string, any[]> = {};
   const stack = [top];
   const texts: string[] = [];
   let seen = 0;
@@ -70,7 +70,7 @@ function probe(top: any): string {
     if (f.tag === HOST_TEXT) {
       const text = typeof f.memoizedProps === "string" ? f.memoizedProps.trim() : "";
       const label = LABELS.find((l) => l.toLowerCase() === text.toLowerCase());
-      if (label && !found[label]) found[label] = f;
+      if (label) (found[label] ||= []).push(f);
       if (text && text.length <= 24 && texts.length < 40 && texts.indexOf(text) < 0) texts.push(text);
     }
     if (f.sibling) stack.push(f.sibling);
@@ -81,15 +81,22 @@ function probe(top: any): string {
   const labels = Object.keys(found);
   if (labels.length < 3) {
     report.bar = `not on this screen (found ${labels.join(", ") || "none"} of the labels)`;
+    report.barCopies = labels.map((l) => `${l}×${found[l].length}`).join(" ");
     return `Couldn't find the profile bar here (saw ${seen} pieces). Open your profile and try again.`;
   }
 
-  // 2. The bar is the closest view whose separate children hold three or more of the labels.
-  let node = found[labels[0]].return;
-  while (node) {
-    if (node.tag === HOST_COMPONENT && childrenHolding(node, labels.map((l) => found[l])) >= 3) break;
-    node = node.return;
+  // 2. The bar is the closest view whose separate children hold three or more different labels.
+  //    Discord keeps other screens loaded too, so every copy of every label is considered.
+  let node: any = null;
+  for (const start of labels.flatMap((l) => found[l])) {
+    for (let a = start.return; a; a = a.return) {
+      if (a.tag === HOST_COMPONENT && labelsInSeparateChildren(a, found) >= 3) {
+        if (!node || depthOf(a) > depthOf(node)) node = a;
+        break;
+      }
+    }
   }
+  report.barCopies = labels.map((l) => `${l}×${found[l].length}`).join(" ");
   if (!node) {
     report.bar = "labels found, but not in one bar";
     return "Found the labels, but not together in one bar.";
@@ -111,12 +118,25 @@ function probe(top: any): string {
   return "found";
 }
 
-function childrenHolding(parent: any, targets: any[]): number {
-  let n = 0;
+/** How many different labels sit in different children of `parent`. */
+function labelsInSeparateChildren(parent: any, found: Record<string, any[]>): number {
+  const used = new Set<string>();
   for (let c = parent.child; c; c = c.sibling) {
-    if (targets.some((t) => isInside(t, c))) n++;
+    for (const label of Object.keys(found)) {
+      if (used.has(label)) continue;
+      if (found[label].some((t) => isInside(t, c))) {
+        used.add(label);
+        break;
+      }
+    }
   }
-  return n;
+  return used.size;
+}
+
+function depthOf(f: any): number {
+  let d = 0;
+  for (let x = f; x; x = x.return) d++;
+  return d;
 }
 
 function isInside(f: any, ancestor: any): boolean {

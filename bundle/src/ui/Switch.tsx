@@ -1,7 +1,7 @@
 // Material 3 switch, 52 × 32. The thumb grows and slides on the native thread, so it stays smooth
 // even while Discord is busy.
 import { h, react, rn } from "../react";
-import { springOut, useTween } from "./tween";
+import { standard, useTween } from "./tween";
 import { C } from "../theme";
 
 export function Switch(props: { on: boolean; onToggle: () => void; label: string }) {
@@ -17,7 +17,7 @@ export function Switch(props: { on: boolean; onToggle: () => void; label: string
       first.current = false;
       return;
     }
-    thumb.to(props.on ? 1 : 0, 260, springOut);
+    thumb.to(props.on ? 1 : 0, 250, standard);
   }, [props.on]);
 
   return (
