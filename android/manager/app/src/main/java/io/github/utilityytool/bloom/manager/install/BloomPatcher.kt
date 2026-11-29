@@ -133,14 +133,35 @@ class BloomPatcher(private val context: Context) {
         return produced
     }
 
-    /** If [installed] is a Discord that already has Bloom, copies the original Discord kept inside it. */
-    private fun copyOriginalIfPatched(installed: File, dst: File): Boolean = runCatching {
-        ZipFile(installed).use { zip ->
-            val entry = zip.getEntry("assets/lspatch/origin.apk") ?: return false
-            zip.getInputStream(entry).use { i -> dst.outputStream().use { i.copyTo(it) } }
-            true
+    /**
+     * If [installed] is a piece of a Discord that already has Bloom, copies the original kept inside
+     * it. Unwraps more than once if an earlier repair wrapped an already-wrapped piece.
+     */
+    private fun copyOriginalIfPatched(installed: File, dst: File): Boolean {
+        var current = installed
+        var found = false
+        repeat(4) {
+            val next = File(dst.parentFile, dst.name + ".unwrap$it")
+            val ok = runCatching {
+                ZipFile(current).use { zip ->
+                    val entry = zip.getEntry("assets/lspatch/origin.apk") ?: return@runCatching false
+                    zip.getInputStream(entry).use { i -> next.outputStream().use { i.copyTo(it) } }
+                    true
+                }
+            }.getOrDefault(false)
+            if (!ok) {
+                next.delete()
+                if (found) { dst.delete(); current.renameTo(dst) }
+                return found
+            }
+            if (found) current.delete()
+            current = next
+            found = true
         }
-    }.getOrDefault(false)
+        dst.delete()
+        current.renameTo(dst)
+        return true
+    }
 
     /**
      * Rewrites [apk] as a plain zip with the same files, laid out the way Android needs:
