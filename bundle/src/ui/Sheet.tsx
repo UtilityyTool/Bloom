@@ -10,6 +10,7 @@ import { C } from "../theme";
 import { Spinner } from "./Spinner";
 import { Switch } from "./Switch";
 import { Safe } from "./Safe";
+import { sheetGesture } from "./gesture";
 import { discordIn, discordOut, sheetSpring, useTween } from "./tween";
 
 const ICONS = {
@@ -64,36 +65,77 @@ export function Sheet(props: { visible: boolean; mode: "menu" | "report"; onClos
     panel.to(0, 310, discordIn);
   }, [mounted, props.visible]);
 
-  // Dragging the sheet down: it follows the finger; let go past a third of the way (or flick)
-  // and it closes, otherwise it springs back. Dragging up stretches a little and springs back.
-  const drag = R.useMemo(() => {
-    const { PanResponder } = rn();
-    if (!PanResponder) return null;
-    let startY = 0;
-    const follow = (dy: number) => (dy >= 0 ? dy : -Math.min(24, Math.sqrt(-dy) * 2.5));
-    return PanResponder.create({
-      // Only take over on a clear vertical drag, so taps and switches still work.
-      onMoveShouldSetPanResponder: (_e: any, g: any) => Math.abs(g.dy) > 6 && Math.abs(g.dy) > Math.abs(g.dx) * 1.2,
-      onMoveShouldSetPanResponderCapture: (_e: any, g: any) => g.dy > 10 && Math.abs(g.dy) > Math.abs(g.dx) * 1.5,
-      onPanResponderGrant: () => {
-        startY = Math.max(0, panel.value.current);
-        report.lastAction = "drag";
-      },
-      onPanResponderMove: (_e: any, g: any) => panel.set(follow(startY + g.dy)),
-      onPanResponderRelease: (_e: any, g: any) => {
-        const y = startY + g.dy;
-        const vy = g.vy * 1000; // px per second
-        if (vy > 900 || (y > panelH.current / 3 && vy > -300)) {
-          fling.current = Math.max(vy, 1400);
-          props.onClose();
-        } else {
-          panel.spring(0, Math.min(0, vy), sheetSpring);
-        }
-      },
-      onPanResponderTerminate: () => panel.spring(0, 0, sheetSpring),
-      onPanResponderTerminationRequest: () => false,
-    });
-  }, []);
+  // Dragging and swiping, read straight from the finger's touch events. (Discord's own gesture
+  // system takes over React Native's usual drag handling, so Bloom doesn't rely on it.)
+  //  - Drag down: the sheet follows the finger; let go past a third of the way, or flick, and it
+  //    closes, otherwise it springs back. Dragging up stretches a little.
+  //  - Swipe left or right: the sheet sinks as you swipe; a swipe past ~70 px (or a quick one)
+  //    closes it.
+  const touch = R.useRef(null as any);
+  const SLOP = 8;
+  const follow = (dy: number) => (dy >= 0 ? dy : -Math.min(24, Math.sqrt(-dy) * 2.5));
+
+  const onTouchStart = (e: any) => {
+    const n = e.nativeEvent;
+    if (!props.visible || (n.touches && n.touches.length > 1)) return;
+    touch.current = {
+      x: n.pageX,
+      y: n.pageY,
+      startY: Math.max(0, panel.value.current),
+      mode: "" as "" | "down" | "side",
+      samples: [{ x: n.pageX, y: n.pageY, t: Date.now() }],
+    };
+  };
+
+  const onTouchMove = (e: any) => {
+    const t = touch.current;
+    if (!t) return;
+    const n = e.nativeEvent;
+    const dx = n.pageX - t.x;
+    const dy = n.pageY - t.y;
+    t.samples.push({ x: n.pageX, y: n.pageY, t: Date.now() });
+    if (t.samples.length > 6) t.samples.shift();
+    if (!t.mode) {
+      if (Math.abs(dy) > SLOP && Math.abs(dy) >= Math.abs(dx)) t.mode = "down";
+      else if (Math.abs(dx) > SLOP * 2 && Math.abs(dx) > Math.abs(dy) * 1.3) t.mode = "side";
+      else return;
+      sheetGesture.dragging = true;
+      report.lastAction = t.mode === "down" ? "drag" : "swipe";
+    }
+    if (t.mode === "down") panel.set(follow(t.startY + dy));
+    else panel.set(t.startY + Math.abs(dx) * 0.6);
+  };
+
+  const onTouchEnd = () => {
+    const t = touch.current;
+    touch.current = null;
+    if (!t) return;
+    const mode = t.mode;
+    // Let the switch under the finger see "dragging" for this release, then clear it.
+    setTimeout(() => (sheetGesture.dragging = false), 0);
+    if (!mode) return;
+    const a = t.samples[0];
+    const b = t.samples[t.samples.length - 1];
+    const dt = Math.max(1, b.t - a.t) / 1000;
+    const vy = (b.y - a.y) / dt;
+    const vx = Math.abs(b.x - a.x) / dt;
+    const y = panel.value.current;
+    let close = false;
+    let speed = 0;
+    if (mode === "down") {
+      close = vy > 900 || (y > panelH.current / 3 && vy > -300);
+      speed = vy;
+    } else {
+      close = y - t.startY > 42 || vx > 800;
+      speed = vx * 0.6;
+    }
+    if (close) {
+      fling.current = Math.max(speed, 1400);
+      props.onClose();
+    } else {
+      panel.spring(0, mode === "down" ? Math.min(0, vy) : 0, sheetSpring);
+    }
+  };
 
   // The phone's back button closes the sheet.
   R.useEffect(() => {
@@ -126,7 +168,10 @@ export function Sheet(props: { visible: boolean; mode: "menu" | "report"; onClos
       />
       <View
         ref={panel.ref}
-        {...(drag ? drag.panHandlers : {})}
+        onTouchStart={onTouchStart}
+        onTouchMove={onTouchMove}
+        onTouchEnd={onTouchEnd}
+        onTouchCancel={onTouchEnd}
         onLayout={(e: any) => {
           const hgt = e?.nativeEvent?.layout?.height;
           if (hgt > 0) panelH.current = hgt;

@@ -1,5 +1,6 @@
 // Material 3 switch, 52 × 32. The thumb grows and slides on the native thread, so it stays smooth
 // even while Discord is busy.
+import { sheetGesture } from "./gesture";
 import { h, react, rn } from "../react";
 import { standard, useTween } from "./tween";
 import { C } from "../theme";
@@ -27,7 +28,9 @@ export function Switch(props: { on: boolean; onToggle: () => void; label: string
       accessibilityLabel={props.label}
       accessibilityState={{ checked: props.on }}
       onStartShouldSetResponder={() => true}
-      onResponderRelease={props.onToggle}
+      onResponderRelease={() => {
+        if (!sheetGesture.dragging) props.onToggle();
+      }}
       hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
       style={{
         width: 52,
