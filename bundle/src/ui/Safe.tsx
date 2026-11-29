@@ -6,7 +6,7 @@ import { note, noteStack, report, reportText } from "../report";
 
 let SafeClass: any = null;
 
-export function Safe(props: { name: string; fallback?: any; children?: any }): any {
+export function Safe(props: { name: string; fallback?: any; resetKey?: any; children?: any }): any {
   const R = react();
   if (!SafeClass) {
     class BloomSafe extends R.Component {
@@ -25,6 +25,10 @@ export function Safe(props: { name: string; fallback?: any; children?: any }): a
           const copied = copyText(reportText((globalThis as any).bloom?.version ?? "?"));
           showToast(`Bloom: ${name} failed (${msg.slice(0, 60)}).${copied ? " Report copied." : ""}`);
         }
+      }
+      componentDidUpdate(prev: any) {
+        // A new resetKey (e.g. the next tap on the button) gives the piece another try.
+        if ((this.state as any).failed && prev.resetKey !== (this.props as any).resetKey) this.setState({ failed: false });
       }
       render() {
         const p = this.props as any;

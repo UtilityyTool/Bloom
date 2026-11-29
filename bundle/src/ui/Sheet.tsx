@@ -68,9 +68,16 @@ export function Sheet(props: { visible: boolean; mode: "menu" | "report"; onClos
   // build has no Modal we can use, it's drawn in Bloom's own full-screen layer instead.
   const body = (
     <View style={{ flex: 1 }}>
-      <Animated.View style={{ flex: 1, backgroundColor: C.scrim, opacity: fade ?? 1 }}>
-        <Pressable accessibilityLabel="Close Bloom" style={{ flex: 1 }} onPress={props.onClose} />
-      </Animated.View>
+      <Safe name="sheet scrim">
+        <Animated.View
+          accessible
+          accessibilityLabel="Close Bloom"
+          onStartShouldSetResponder={() => true}
+          onResponderRelease={props.onClose}
+          style={{ flex: 1, backgroundColor: C.scrim, opacity: fade ?? 1 }}
+        />
+      </Safe>
+      <Safe name="sheet panel">
       <Animated.View
         style={{
           position: "absolute",
@@ -86,11 +93,14 @@ export function Sheet(props: { visible: boolean; mode: "menu" | "report"; onClos
           transform: [{ translateY: slide ?? 0 }],
         }}
       >
-        <View {...drag.panHandlers} style={{ alignItems: "center", paddingTop: 14, paddingBottom: 10 }}>
-          <View style={{ width: 32, height: 4, borderRadius: 2, backgroundColor: C.outline }} />
-        </View>
-        {props.mode === "report" ? <Report onBack={props.onClose} /> : <Menu />}
+        <Safe name="drag handle">
+          <View {...drag.panHandlers} style={{ alignItems: "center", paddingTop: 14, paddingBottom: 10 }}>
+            <View style={{ width: 32, height: 4, borderRadius: 2, backgroundColor: C.outline }} />
+          </View>
+        </Safe>
+        <Safe name="sheet content">{props.mode === "report" ? <Report onBack={props.onClose} /> : <Menu />}</Safe>
       </Animated.View>
+      </Safe>
     </View>
   );
 
@@ -105,7 +115,7 @@ export function Sheet(props: { visible: boolean; mode: "menu" | "report"; onClos
 
 function Menu() {
   const R = react();
-  const { View, Text, Image, TextInput, Pressable, ScrollView } = rn();
+  const { View, Text, Image, TextInput, Pressable } = rn();
   const [on, setOn] = R.useState(DEFAULT_ON);
   const [loading, setLoading] = R.useState({} as Record<string, boolean>);
   const [query, setQuery] = R.useState("");
@@ -134,7 +144,7 @@ function Menu() {
   const count = PLUGINS.filter((p) => on[p.id]).length;
 
   return (
-    <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+    <View>
       <Safe name="menu header">
       <View style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: 4, paddingBottom: 14 }}>
         <Image source={{ uri: BUD.uri }} style={{ width: 28, height: 28, marginRight: 8 }} accessibilityIgnoresInvertColors />
@@ -207,7 +217,7 @@ function Menu() {
         </Pressable>
       ))}
       </Safe>
-    </ScrollView>
+    </View>
   );
 }
 

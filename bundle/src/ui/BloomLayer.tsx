@@ -77,7 +77,7 @@ export function BloomLayer() {
           <Image source={{ uri: BUD.uri }} style={{ width: 28, height: 28 }} />
         </Safe>
       </View>
-      <Safe name="sheet">
+      <Safe name="sheet" resetKey={report.taps}>
         <Sheet visible={open} mode={mode} onClose={() => setOpen(false)} />
       </Safe>
     </View>
