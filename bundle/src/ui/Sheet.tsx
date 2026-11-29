@@ -200,7 +200,7 @@ function Report(props: { onBack: () => void }) {
     ["React Native found", report.reactNative ? "yes" : "no"],
     ["Screens", report.appKeys.join(", ") || "none"],
     ["Drawn", report.renderedKeys.join(", ") || "none"],
-    ["Bloom UI drawn", report.uiMounted ? "yes" : "no"],
+    ["Bloom UI drawn", report.uiMounted ? `yes (${report.layers} layers)` : "no"],
     ...Object.keys(report.pieces).map((k) => [k, report.pieces[k]] as [string, string]),
     ["JS heap", `${jsHeapMB() ?? "?"} MB`],
   ];

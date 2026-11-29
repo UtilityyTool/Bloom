@@ -6,29 +6,21 @@ import { report } from "../report";
 import { C } from "../theme";
 import { Sheet } from "./Sheet";
 
-// Bloom is added to every screen Discord registers, but only one copy may show its button.
-let owner: object | null = null;
-
-export function BloomLayer() {
+// Bloom is added to every screen layer Discord draws. Some of those layers are never visible,
+// so every copy shows its button: only the visible one can actually be seen.
+export function BloomLayer(props: { screen?: string }) {
   const R = react();
   const { View, Pressable, Image } = rn();
-  const me = R.useRef({}).current;
-  const [mine, setMine] = R.useState(false);
   const [open, setOpen] = R.useState(false);
   const [mode, setMode] = R.useState("menu" as "menu" | "report");
 
   R.useEffect(() => {
-    if (owner === null) {
-      owner = me;
-      setMine(true);
-      report.uiMounted = true;
-    }
+    report.uiMounted = true;
+    report.layers += 1;
     return () => {
-      if (owner === me) owner = null;
+      report.layers -= 1;
     };
   }, []);
-
-  if (!mine) return null;
 
   return (
     <View pointerEvents="box-none" style={{ position: "absolute", left: 0, top: 0, right: 0, bottom: 0 }}>

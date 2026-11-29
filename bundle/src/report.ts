@@ -11,6 +11,7 @@ export const report = {
   appKeys: [] as string[],
   renderedKeys: [] as string[],
   uiMounted: false,
+  layers: 0,
   pieces: {} as Record<string, string>,
   missing: [] as string[],
   errors: [] as string[],

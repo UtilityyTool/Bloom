@@ -13,7 +13,7 @@ import { report } from "./report";
 import { setBloomLayer, wrapDiscordRoot } from "./root";
 import { BloomLayer } from "./ui/BloomLayer";
 
-export const VERSION = "0.2.4";
+export const VERSION = "0.2.5";
 
 declare const globalThis: Record<string, any>;
 
@@ -26,7 +26,11 @@ wrapDiscordRoot();
 onDiscordStarted(() => {
   // If Bloom's button didn't appear, say why in one line instead of failing silently.
   setTimeout(() => {
-    if (report.uiMounted) return;
+    // Test builds: always say what happened, so a missing button can be explained from one pop-up.
+    if (report.uiMounted) {
+      showToast(`Bloom ${VERSION}: button on ${report.layers} layer(s): ${report.renderedKeys.join("/") || "-"}`);
+      return;
+    }
     // Look again now so the message names the real reason.
     try {
       react();
