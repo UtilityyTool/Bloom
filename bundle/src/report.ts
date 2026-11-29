@@ -28,6 +28,8 @@ export const report = {
   backEvents: 0,
   backHints: "",
   backGuards: 0,
+  gcHow: "",
+  hermesCalls: "",
   openEvents: [] as string[],
   barBorrow: "",
   barItemProps: "",

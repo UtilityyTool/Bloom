@@ -3,23 +3,25 @@
 import { BUD, WORDMARK } from "../assets";
 import { jsHeapMB } from "../memory";
 import { showToast } from "../native";
-import { DEFAULT_ON, PLUGINS } from "../plugins";
 import { h, react, rn } from "../react";
 import { report } from "../report";
 import { findExports } from "../metro";
 import { takeBack } from "../back";
 import { C } from "../theme";
-import { Spinner } from "./Spinner";
-import { Switch } from "./Switch";
+import { Speed } from "./Speed";
+import { standard, useTween } from "./tween";
 import { Safe } from "./Safe";
 import { sheetGesture } from "./gesture";
-import { discordIn, discordOut, sheetSpring, useTween } from "./tween";
+import { discordIn, discordOut, sheetSpring } from "./tween";
 
 const ICONS = {
   speed: "Speed",
   store: "Get more plugins",
   settings: "Settings",
 };
+
+/** Set by the menu while an inner page is showing: returns true if it went back a page. */
+const pageBack: { current: (() => boolean) | null } = { current: null };
 
 export function Sheet(props: { visible: boolean; mode: "menu" | "report"; onClose: () => void; onGone?: () => void }) {
   const R = react();
@@ -144,10 +146,15 @@ export function Sheet(props: { visible: boolean; mode: "menu" | "report"; onClos
     if (!props.visible || !BackHandler) return;
     if (!report.backHints) report.backHints = findBackHints();
     // Stand in front of Discord's screens for the back gesture while the menu is open.
-    takeBack(props.onClose);
+    const back = () => {
+      // On an inner page (like Speed), back returns to the menu first.
+      if (pageBack.current && pageBack.current()) return;
+      props.onClose();
+    };
+    takeBack(back);
     const sub = BackHandler.addEventListener("hardwareBackPress", () => {
       report.backEvents += 1;
-      props.onClose();
+      back();
       return true;
     });
     return () => {
@@ -225,32 +232,58 @@ export function Sheet(props: { visible: boolean; mode: "menu" | "report"; onClos
 function Menu() {
   const R = react();
   const { View, Text, Image, TextInput, Pressable } = rn();
-  const [on, setOn] = R.useState(DEFAULT_ON);
-  const [loading, setLoading] = R.useState({} as Record<string, boolean>);
   const [query, setQuery] = R.useState("");
   const [mem, setMem] = R.useState(jsHeapMB());
+  const [page, setPage] = R.useState("home" as "home" | "speed");
+  // Pages slide in from the side and fade (Material's shared-axis move), about a quarter second.
+  const slide = useTween(0, (v: number) => ({ opacity: 1 - v, transform: [{ translateX: v * 40 }] }));
 
   R.useEffect(() => {
     const t = setInterval(() => setMem(jsHeapMB()), 2000);
+    try {
+      const hi = (globalThis as any).HermesInternal;
+      if (hi && !report.hermesCalls) report.hermesCalls = Object.keys(hi).join(", ");
+    } catch {
+      // ignore
+    }
     return () => clearInterval(t);
   }, []);
 
-  const toggle = (id: string) => {
-    if (loading[id]) return;
-    if (on[id]) {
-      setOn({ ...on, [id]: false });
-      return;
-    }
-    setLoading((l: any) => ({ ...l, [id]: true }));
-    setTimeout(() => {
-      setLoading((l: any) => ({ ...l, [id]: false }));
-      setOn((o: any) => ({ ...o, [id]: true }));
-    }, 900);
+  const go = (next: "home" | "speed") => {
+    slide.set(1);
+    setPage(next);
+    slide.to(0, 260, standard);
   };
 
-  const q = query.trim().toLowerCase();
-  const list = PLUGINS.filter((p) => !q || p.name.toLowerCase().includes(q));
-  const count = PLUGINS.filter((p) => on[p.id]).length;
+  R.useEffect(() => {
+    pageBack.current = page === "home" ? null : () => (go("home"), true);
+    return () => {
+      pageBack.current = null;
+    };
+  }, [page]);
+
+  const content =
+    page === "speed" ? (
+      <Safe name="speed">
+        <Speed onBack={() => go("home")} />
+      </Safe>
+    ) : (
+      <Home mem={mem} query={query} setQuery={setQuery} onSpeed={() => go("speed")} />
+    );
+
+  return (
+    <View>
+      <View ref={slide.ref} style={slide.style}>
+        {content}
+      </View>
+    </View>
+  );
+}
+
+function Home(props: { mem: number | null; query: string; setQuery: (q: string) => void; onSpeed: () => void }) {
+  const { View, Text, Image, TextInput, Pressable } = rn();
+  const { mem, query, setQuery } = props;
+  const store = () => showToast("The plugin store comes in the next test builds.");
 
   return (
     <View>
@@ -259,16 +292,17 @@ function Menu() {
         <Image source={{ uri: BUD.uri }} style={{ width: 28, height: 28, marginRight: 8 }} accessibilityIgnoresInvertColors />
         <Image source={{ uri: WORDMARK.uri }} style={{ width: 102, height: 22 }} accessibilityLabel="Bloom" />
         <View style={{ flex: 1 }} />
-        <View
-          accessibilityLabel={mem ? `Discord's JavaScript is using ${mem} megabytes` : "Bloom is working"}
+        <Pressable
+          onPress={props.onSpeed}
+          accessibilityLabel={mem ? `Discord's JavaScript is using ${mem} megabytes. Opens Speed.` : "Bloom is working"}
           style={{ flexDirection: "row", alignItems: "center", height: 32, paddingLeft: 10, paddingRight: 12, borderRadius: 16, backgroundColor: C.primaryContainer }}
         >
           <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: C.success, marginRight: 6 }} />
           <Text style={{ color: C.onPrimaryContainer, fontSize: 13, fontWeight: "600" }}>{mem ? `${mem} MB` : "Working"}</Text>
-        </View>
+        </Pressable>
       </View>
-
       </Safe>
+
       <Safe name="search">
       {TextInput ? (
       <View style={{ flexDirection: "row", alignItems: "center", height: 48, borderRadius: 24, backgroundColor: C.containerHigh, paddingHorizontal: 16 }}>
@@ -286,42 +320,43 @@ function Menu() {
       </Safe>
 
       <Safe name="plugin list">
-      <View style={{ flexDirection: "row", justifyContent: "space-between", paddingHorizontal: 4, paddingTop: 16, paddingBottom: 4 }}>
+      <View style={{ paddingHorizontal: 4, paddingTop: 16, paddingBottom: 4 }}>
         <Text style={{ color: C.onSurfaceVariant, fontSize: 13, fontWeight: "600" }}>Plugins</Text>
-        <Text style={{ color: C.onSurfaceVariant, fontSize: 13, fontWeight: "600" }}>{`${count} of ${PLUGINS.length} on`}</Text>
       </View>
-
-      {list.map((p) => (
-        <View key={p.id} style={{ flexDirection: "row", alignItems: "center", height: 60, paddingHorizontal: 4 }}>
-          <View style={{ width: 40, height: 40, borderRadius: 14, overflow: "hidden", marginRight: 14, alignItems: "center", justifyContent: "center", backgroundColor: p.tile }}>
-            {loading[p.id] ? <Spinner /> : <Text style={{ color: p.tileText, fontSize: 13, fontWeight: "800" }}>{p.short}</Text>}
-          </View>
-          <View style={{ flex: 1 }}>
-            <Text style={{ color: C.onSurface, fontSize: 16, fontWeight: "600" }}>{p.name}</Text>
-            <Text style={{ color: C.onSurfaceVariant, fontSize: 12, marginTop: 1 }}>{loading[p.id] ? "Starting…" : p.access}</Text>
-          </View>
-          <Switch on={!!on[p.id] || !!loading[p.id]} onToggle={() => toggle(p.id)} label={p.name} />
-        </View>
-      ))}
-      {list.length === 0 ? (
-        <Text style={{ color: C.onSurfaceVariant, fontSize: 14, paddingHorizontal: 4, paddingVertical: 14 }}>No plugins match that.</Text>
-      ) : null}
-
+      {/* Bloom starts with no plugins: you choose what to add from the store. */}
+      <View style={{ backgroundColor: C.container, borderRadius: 24, padding: 20, marginTop: 6, alignItems: "center" }}>
+        <Image source={{ uri: BUD.uri }} style={{ width: 36, height: 36, opacity: 0.9 }} accessibilityIgnoresInvertColors />
+        <Text style={{ color: C.onSurface, fontSize: 16, fontWeight: "700", marginTop: 10 }}>No plugins yet</Text>
+        <Text style={{ color: C.onSurfaceVariant, fontSize: 13, lineHeight: 18, marginTop: 4, textAlign: "center" }}>
+          Bloom starts clean. Add only the ones you want from the store.
+        </Text>
+        <Pressable
+          onPress={store}
+          accessibilityRole="button"
+          android_ripple={{ color: "rgba(56,30,114,0.2)" }}
+          style={{ height: 40, paddingHorizontal: 20, borderRadius: 20, backgroundColor: C.primary, alignItems: "center", justifyContent: "center", marginTop: 14, overflow: "hidden" }}
+        >
+          <Text style={{ color: C.onPrimary, fontSize: 14, fontWeight: "700" }}>Browse the store</Text>
+        </Pressable>
+      </View>
       </Safe>
 
-      <View style={{ height: 1, backgroundColor: C.surfaceVariant, marginVertical: 8, marginHorizontal: 4 }} />
+      <View style={{ height: 1, backgroundColor: C.surfaceVariant, marginVertical: 12, marginHorizontal: 4 }} />
 
       <Safe name="links">
-
-      {[ICONS.speed, ICONS.store, ICONS.settings].map((label) => (
+      {[
+        { label: ICONS.speed, onPress: props.onSpeed, value: mem ? `${mem} MB` : "" },
+        { label: ICONS.store, onPress: store, value: "" },
+        { label: ICONS.settings, onPress: () => showToast("Settings comes in a later test build."), value: "" },
+      ].map((row) => (
         <Pressable
-          key={label}
-          onPress={() => showToast(`${label} comes in a later test build`)}
+          key={row.label}
+          onPress={row.onPress}
           android_ripple={{ color: "rgba(208,188,255,0.12)", borderless: false }}
           style={{ height: 52, flexDirection: "row", alignItems: "center", paddingHorizontal: 8, borderRadius: 16 }}
         >
-          <Text style={{ color: C.onSurface, fontSize: 16, fontWeight: "500", flex: 1 }}>{label}</Text>
-          {label === ICONS.speed && mem ? <Text style={{ color: C.onSurfaceVariant, fontSize: 13, marginRight: 8 }}>{`${mem} MB`}</Text> : null}
+          <Text style={{ color: C.onSurface, fontSize: 16, fontWeight: "500", flex: 1 }}>{row.label}</Text>
+          {row.value ? <Text style={{ color: C.onSurfaceVariant, fontSize: 13, marginRight: 8 }}>{row.value}</Text> : null}
           <Text style={{ color: C.outline, fontSize: 18 }}>›</Text>
         </Pressable>
       ))}
