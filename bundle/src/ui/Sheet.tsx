@@ -18,7 +18,25 @@ const ICONS = {
 };
 
 export function Sheet(props: { visible: boolean; mode: "menu" | "report"; onClose: () => void }) {
-  const { Modal, View } = rn();
+  const R = react();
+  const { Modal, View, BackHandler } = rn();
+
+  // The phone's back button closes the sheet (a Modal does this itself; Bloom's own layer doesn't).
+  R.useEffect(() => {
+    if (!props.visible || !BackHandler) return;
+    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+      props.onClose();
+      return true;
+    });
+    return () => {
+      try {
+        sub?.remove?.();
+      } catch {
+        // ignore
+      }
+    };
+  }, [props.visible]);
+
   // Discord's copy of React Native's Animated.View fails to draw, so for now the sheet simply
   // appears and disappears. The slide comes back with Reanimated (see report: reanimated).
   if (!props.visible) return null;
@@ -138,7 +156,7 @@ function Menu() {
 
       {list.map((p) => (
         <View key={p.id} style={{ flexDirection: "row", alignItems: "center", height: 60, paddingHorizontal: 4 }}>
-          <View style={{ width: 40, height: 40, borderRadius: 14, marginRight: 14, alignItems: "center", justifyContent: "center", backgroundColor: loading[p.id] ? "transparent" : p.tile }}>
+          <View style={{ width: 40, height: 40, borderRadius: 14, overflow: "hidden", marginRight: 14, alignItems: "center", justifyContent: "center", backgroundColor: p.tile }}>
             {loading[p.id] ? <Spinner /> : <Text style={{ color: p.tileText, fontSize: 13, fontWeight: "800" }}>{p.short}</Text>}
           </View>
           <View style={{ flex: 1 }}>

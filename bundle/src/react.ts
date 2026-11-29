@@ -86,6 +86,11 @@ const PIECES: Array<{ name: string; test: (e: any) => boolean; optional?: boolea
     optional: true,
   },
   { name: "Easing", test: (e) => typeof e.linear === "function" && typeof e.bezier === "function", optional: true },
+  {
+    name: "BackHandler",
+    test: (e) => typeof e.addEventListener === "function" && typeof e.exitApp === "function",
+    optional: true,
+  },
   { name: "useAnimatedValue", test: (e) => typeof e === "function" && e.name === "useAnimatedValue", optional: true },
 ];
 

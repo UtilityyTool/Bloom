@@ -51,6 +51,7 @@ export function BloomLayer() {
 
   return (
     <View pointerEvents="box-none" style={{ position: "absolute", left: 0, top: 0, right: 0, bottom: 0 }}>
+      {open ? null : (
       <View
         accessible
         accessibilityRole="button"
@@ -77,6 +78,7 @@ export function BloomLayer() {
           <Image source={{ uri: BUD.uri }} style={{ width: 28, height: 28 }} />
         </Safe>
       </View>
+      )}
       <Safe name="sheet" resetKey={report.taps}>
         <Sheet visible={open} mode={mode} onClose={() => setOpen(false)} />
       </Safe>

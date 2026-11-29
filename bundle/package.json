@@ -1,6 +1,6 @@
 {
   "name": "bloom-bundle",
-  "version": "0.3.6",
+  "version": "0.3.7",
   "private": true,
   "description": "Bloom's JavaScript bundle: runs inside Discord's React Native app, before Discord's own code.",
   "license": "GPL-3.0-only",
