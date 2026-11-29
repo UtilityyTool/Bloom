@@ -21,8 +21,10 @@ function makeValue(initial: number): any {
   return null;
 }
 
-export function useAnimValue(initial: number): any {
+export function useAnimValue(start: number): any {
   const R = react();
+  // An animated value can never start as undefined or NaN.
+  const initial = typeof start === "number" && isFinite(start) ? start : 0;
   const kit = rn();
   if (typeof kit.useAnimatedValue === "function") {
     report.animHow = "hook";

@@ -20,7 +20,7 @@ const ICONS = {
 export function Sheet(props: { visible: boolean; mode: "menu" | "report"; onClose: () => void }) {
   const R = react();
   const { Modal, View, Pressable, Animated, PanResponder, Dimensions } = rn();
-  const height = Dimensions.get("window").height;
+  const height = screenHeight(Dimensions);
   const slide = useAnimValue(height);
   const fade = useAnimValue(0);
   const animated = !!(slide && fade);
@@ -243,4 +243,17 @@ function SearchIcon() {
       <View style={{ position: "absolute", left: 13, top: 12, width: 6, height: 2, borderRadius: 1, backgroundColor: C.onSurfaceVariant, transform: [{ rotate: "45deg" }] }} />
     </View>
   );
+}
+
+/** The screen's height, or a safe default if Discord's screen-size helper doesn't answer. */
+function screenHeight(Dimensions: any): number {
+  for (const which of ["window", "screen"]) {
+    try {
+      const h = Dimensions?.get?.(which)?.height;
+      if (typeof h === "number" && isFinite(h) && h > 0) return h;
+    } catch {
+      // try the next one
+    }
+  }
+  return 1000;
 }
