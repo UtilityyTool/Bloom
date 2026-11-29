@@ -17,3 +17,8 @@ captures/
 .DS_Store
 Thumbs.db
 android/manager/loader/src/main/assets/bloom.js
+# Filled in by CI: LSPatch's patcher (jar + its built-in files) and Bloom's loader for the Manager
+android/manager/app/libs/
+android/manager/app/src/main/assets/lspatch/
+android/manager/app/src/main/assets/keystore
+android/manager/app/src/main/assets/bloom/

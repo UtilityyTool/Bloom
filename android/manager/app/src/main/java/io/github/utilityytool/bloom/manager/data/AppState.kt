@@ -32,6 +32,15 @@ class AppState(context: Context) {
     var recent by mutableStateOf(loadRecent())
         private set
 
+    /** How Bloom goes onto the phone: built into Discord ("replace") or as a separate copy. */
+    var installMode by mutableStateOf(prefs.getString("install_mode", "replace") ?: "replace")
+        private set
+
+    fun updateInstallMode(mode: String) {
+        installMode = mode
+        prefs.edit().putString("install_mode", mode).apply()
+    }
+
     fun updateThemeMode(mode: ThemeMode) {
         themeMode = mode
         prefs.edit().putString("theme_mode", mode.name).apply()

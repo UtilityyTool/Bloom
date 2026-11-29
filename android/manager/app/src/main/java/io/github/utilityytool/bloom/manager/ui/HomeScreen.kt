@@ -54,13 +54,13 @@ import io.github.utilityytool.bloom.manager.ui.theme.BloomRounded
 @Composable
 fun HomeScreen(state: AppState, discord: DiscordState, onInstall: () -> Unit, onSettings: () -> Unit) {
     if (discord.hasBloom) ManagerHome(state, discord, onInstall, onSettings)
-    else Welcome(discord, onInstall, onSettings)
+    else Welcome(state, discord, onInstall, onSettings)
 }
 
 // ---- Welcome: "Bloom for Android" (design: Installing Bloom on Android, first step) ----
 
 @Composable
-private fun Welcome(discord: DiscordState, onInstall: () -> Unit, onSettings: () -> Unit) {
+private fun Welcome(state: AppState, discord: DiscordState, onInstall: () -> Unit, onSettings: () -> Unit) {
     val context = LocalContext.current
     Column(Modifier.fillMaxSize().padding(horizontal = 24.dp).padding(bottom = 24.dp)) {
         Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.End) {
@@ -82,12 +82,28 @@ private fun Welcome(discord: DiscordState, onInstall: () -> Unit, onSettings: ()
                 fontSize = 30.sp,
             )
             Text(
-                "Adds Bloom to Discord. Your account, servers and messages stay exactly as they are.",
+                "Adds Bloom to Discord, right on your phone. Your account, servers and messages stay exactly as they are.",
                 modifier = Modifier.fillMaxWidth(),
                 textAlign = TextAlign.Center,
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            // How Bloom goes on: built into Discord, or a separate copy next to it.
+            Text("How to add Bloom", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
+            ChoiceCard(selected = state.installMode == "replace", onClick = { state.updateInstallMode("replace") }) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("Into Discord (recommended)", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                    Text("One Discord app with Bloom built in. Notifications keep working. The Play Store version gets removed first, and Bloom Manager handles Discord updates.", fontSize = 13.sp, lineHeight = 18.sp)
+                }
+            }
+            ChoiceCard(selected = state.installMode == "copy", onClick = {
+                Toast.makeText(context, "The separate copy comes in the next update.", Toast.LENGTH_SHORT).show()
+            }) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("As a separate copy · next update", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("A second Discord app with Bloom, next to your normal one. You sign in again, and notifications might not work in the copy.", fontSize = 13.sp, lineHeight = 18.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
             Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainer) {
                 Column(Modifier.padding(horizontal = 18.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Fact(BloomIcons.Download, MaterialTheme.colorScheme.primary, "Needs about 180 MB of space.")

@@ -32,18 +32,26 @@ object ApkInstaller {
     }
 
     /** Hands [apk] to Android's installer. Android then asks the user to confirm. */
-    fun install(context: Context, apk: File) {
+    fun install(context: Context, apk: File) = installAll(context, listOf(apk))
+
+    /**
+     * Hands a whole app (its base APK plus any split APKs) to Android's installer as one install.
+     * Android then asks the user to confirm.
+     */
+    fun installAll(context: Context, apks: List<File>) {
         val installer = context.packageManager.packageInstaller
         val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             params.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_REQUIRED)
         }
-        params.setSize(apk.length())
+        params.setSize(apks.sumOf { it.length() })
         val id = installer.createSession(params)
         installer.openSession(id).use { session ->
-            session.openWrite("base.apk", 0, apk.length()).use { out ->
-                apk.inputStream().use { it.copyTo(out) }
-                session.fsync(out)
+            apks.forEachIndexed { i, apk ->
+                session.openWrite("$i-${apk.name}", 0, apk.length()).use { out ->
+                    apk.inputStream().use { it.copyTo(out) }
+                    session.fsync(out)
+                }
             }
             val flags = PendingIntent.FLAG_UPDATE_CURRENT or
                 (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0)
@@ -67,12 +75,31 @@ class InstallResultReceiver : BroadcastReceiver() {
                 else intent.getParcelableExtra(Intent.EXTRA_INTENT)
                 confirm?.let { runCatching { context.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } }
             }
-            PackageInstaller.STATUS_SUCCESS -> Unit // the new Manager restarts by itself
-            PackageInstaller.STATUS_FAILURE_ABORTED -> Toast.makeText(context, "Update cancelled.", Toast.LENGTH_SHORT).show()
+            PackageInstaller.STATUS_SUCCESS -> InstallEvents.emit(InstallEvents.Result.Success)
+            PackageInstaller.STATUS_FAILURE_ABORTED -> {
+                InstallEvents.emit(InstallEvents.Result.Cancelled)
+                Toast.makeText(context, "Install cancelled.", Toast.LENGTH_SHORT).show()
+            }
             else -> {
                 val msg = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE) ?: "unknown reason"
-                Toast.makeText(context, "Couldn't install the update: $msg", Toast.LENGTH_LONG).show()
+                InstallEvents.emit(InstallEvents.Result.Failed(msg))
+                Toast.makeText(context, "Couldn't install: $msg", Toast.LENGTH_LONG).show()
             }
         }
+    }
+}
+
+/** Lets the install screen hear how Android's installer finished. */
+object InstallEvents {
+    sealed interface Result {
+        data object Success : Result
+        data object Cancelled : Result
+        data class Failed(val message: String) : Result
+    }
+
+    @Volatile var listener: ((Result) -> Unit)? = null
+
+    fun emit(r: Result) {
+        android.os.Handler(android.os.Looper.getMainLooper()).post { listener?.invoke(r) }
     }
 }

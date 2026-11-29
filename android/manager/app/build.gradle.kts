@@ -14,7 +14,7 @@ android {
         targetSdk = 35
         // Each GitHub build gets a higher number, so a new APK installs over the old one.
         versionCode = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
-        versionName = "0.3.0-test"
+        versionName = "0.4.0-test"
     }
 
     signingConfigs {
@@ -42,6 +42,25 @@ android {
     buildFeatures {
         compose = true
     }
+
+    packaging {
+        resources {
+            // The patcher jar bundles its own libraries' licence and build files; keep one of each.
+            excludes += setOf(
+                "META-INF/versions/**",
+                "META-INF/DEPENDENCIES",
+                "META-INF/INDEX.LIST",
+                "META-INF/*.kotlin_module",
+                "META-INF/maven/**",
+            )
+            pickFirsts += setOf("META-INF/LICENSE*", "META-INF/NOTICE*", "META-INF/*.txt", "META-INF/*.md")
+        }
+    }
+}
+
+configurations.all {
+    // Guava (inside the patcher jar) already has this class; the stand-alone copy would clash.
+    exclude(group = "com.google.guava", module = "listenablefuture")
 }
 
 kotlin {
@@ -58,4 +77,6 @@ dependencies {
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-extended")
+    // LSPatch's patching engine (GPL-3.0), downloaded by CI. See .github/workflows/android-manager.yml.
+    implementation(files("libs/lspatch.jar"))
 }

@@ -47,16 +47,40 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
+      # Bloom Manager runs LSPatch's open-source patching engine (GPL-3.0, github.com/JingMatrix/LSPatch).
+      # Its release jar carries the engine's classes plus the files it builds into apps (under assets/).
+      # The classes become a library of the Manager; the files become the Manager's own assets.
+      - name: Get LSPatch's patcher
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p lspatch-dl
+          gh release download v1.2 -R JingMatrix/LSPatch -p '*.jar' -D lspatch-dl
+          ls -la lspatch-dl
+          JAR=$(ls lspatch-dl/*.jar | grep -vi debug | head -1)
+          echo "Using $JAR"
+          unzip -q -o "$JAR" 'assets/*' -d android/manager/app/src/main/
+          zip -q -d "$JAR" 'assets/*'
+          mkdir -p android/manager/app/libs
+          cp "$JAR" android/manager/app/libs/lspatch.jar
+          ls -R android/manager/app/src/main/assets | head -40
+
       - name: Build the APKs
         working-directory: android/manager
         run: |
           chmod +x gradlew
-          ./gradlew :app:assembleDebug :loader:assembleDebug --stacktrace
-          cp app/build/outputs/apk/debug/app-debug.apk "$GITHUB_WORKSPACE/bloom-manager.apk"
+          # The loader first: the Manager carries it inside, to build into Discord.
+          ./gradlew :loader:assembleDebug --stacktrace
           cp loader/build/outputs/apk/debug/loader-debug.apk "$GITHUB_WORKSPACE/bloom-loader.apk"
+          mkdir -p app/src/main/assets/bloom
+          cp loader/build/outputs/apk/debug/loader-debug.apk app/src/main/assets/bloom/bloom-loader.apk
+          ./gradlew :app:assembleDebug --stacktrace
+          cp app/build/outputs/apk/debug/app-debug.apk "$GITHUB_WORKSPACE/bloom-manager.apk"
 
-      - name: Check the bundle is inside the loader
-        run: unzip -l bloom-loader.apk | grep -E "assets/(bloom\.js|xposed_init)"
+      - name: Check the bundle is inside the loader, and the loader and patcher inside the Manager
+        run: |
+          unzip -l bloom-loader.apk | grep -E "assets/(bloom\.js|xposed_init)"
+          unzip -l bloom-manager.apk | grep -E "assets/bloom/bloom-loader\.apk|assets/lspatch/|patch-keystore"
 
       - name: Keep a copy on the run page
         uses: actions/upload-artifact@v4
@@ -81,4 +105,4 @@ jobs:
             --prerelease \
             --target "$GITHUB_SHA" \
             --title "Test build #${GITHUB_RUN_NUMBER}" \
-            --notes "Automatic test build from commit ${GITHUB_SHA::7}. bloom-loader.apk is what LSPatch builds into Discord (see docs/android-test.md). bloom.js is downloaded by the loader for the next Discord launch. bloom-manager.apk doesn't patch Discord yet."
+            --notes "Automatic test build from commit ${GITHUB_SHA::7}. bloom-loader.apk is what LSPatch builds into Discord (see docs/android-test.md). bloom.js is downloaded by the loader for the next Discord launch. bloom-manager.apk installs Bloom into Discord."

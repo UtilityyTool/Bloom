@@ -1,5 +1,10 @@
 package io.github.utilityytool.bloom.manager.ui
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import android.widget.Toast
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
@@ -11,6 +16,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -18,21 +24,21 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -40,64 +46,133 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import io.github.utilityytool.bloom.manager.data.AppState
+import io.github.utilityytool.bloom.manager.data.DISCORD_PACKAGE
 import io.github.utilityytool.bloom.manager.data.openDiscord
+import io.github.utilityytool.bloom.manager.data.readDiscord
+import io.github.utilityytool.bloom.manager.install.ApkInstaller
+import io.github.utilityytool.bloom.manager.install.BloomPatcher
+import io.github.utilityytool.bloom.manager.install.InstallEvents
 import io.github.utilityytool.bloom.manager.ui.theme.BloomRounded
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.File
+
+private sealed interface Phase {
+    /** Building: [step] is which row is active, [progress] 0–1 overall. */
+    data class Working(val step: Int, val progress: Float) : Phase
+    /** Android only updates an app with the same signature: the Play Store Discord must go first. */
+    data class RemoveFirst(val files: List<File>) : Phase
+    /** Waiting on Android's own "Install?" screen. */
+    data class Confirming(val files: List<File>) : Phase
+    data object Ready : Phase
+    data class Failed(val message: String, val details: String) : Phase
+    data object NeedsPermission : Phase
+}
 
 /**
- * The install steps (design: "Installing Bloom on Android"): a large wavy bar, the current step
- * with its percentage, and a checklist where the active step has a small wavy spinner.
- *
- * Test build: the screens are real, but the patching engine behind them is the next piece being
- * built, so for now the steps play through as a preview and say so.
+ * The real install (design: "Installing Bloom on Android"): copy Discord → add Bloom → sign →
+ * Android's installer. A large wavy bar and a checklist with a small wavy spinner on the active row.
  */
 @Composable
 fun InstallScreen(state: AppState, discordVersion: String?, onDone: () -> Unit) {
-    var step by remember { mutableIntStateOf(1) } // 1 = installing, 2 = ready
-    var progress by remember { mutableFloatStateOf(0f) }
+    val context = LocalContext.current
+    var phase by remember { mutableStateOf<Phase>(Phase.Working(BloomPatcher.STEP_COPY, 0f)) }
+    var attempt by remember { mutableStateOf(0) }
 
-    val steps = listOf(
-        "Getting Discord ${discordVersion ?: ""}".trim() to 0.45f,
-        "Adding Bloom" to 0.7f,
-        "Getting the app ready" to 0.88f,
-        "Waiting for you to tap Install" to 1f,
-    )
-
-    LaunchedEffect(Unit) {
-        val start = System.currentTimeMillis()
-        while (progress < 1f) {
-            progress = ((System.currentTimeMillis() - start) / 5000f).coerceAtMost(1f)
-            delay(16)
+    // Hear how Android's installer finished.
+    DisposableEffect(Unit) {
+        InstallEvents.listener = { r ->
+            phase = when (r) {
+                InstallEvents.Result.Success -> {
+                    state.log("Bloom installed.", good = true)
+                    Phase.Ready
+                }
+                InstallEvents.Result.Cancelled -> Phase.Failed("The install was cancelled.", "")
+                is InstallEvents.Result.Failed -> Phase.Failed("Android couldn't install it: ${r.message}", r.message)
+            }
         }
-        delay(600)
-        step = 2
+        onDispose { InstallEvents.listener = null }
     }
 
-    AnimatedContent(step, transitionSpec = { fadeIn(tween(300)) togetherWith fadeOut(tween(200)) }, label = "install") { s ->
+    // Build.
+    LaunchedEffect(attempt) {
+        if (!ApkInstaller.canInstall(context)) {
+            phase = Phase.NeedsPermission
+            return@LaunchedEffect
+        }
+        phase = Phase.Working(BloomPatcher.STEP_COPY, 0f)
+        val patcher = BloomPatcher(context)
+        val result = withContext(Dispatchers.IO) {
+            runCatching {
+                patcher.run { step, p ->
+                    // Copy 0–15 %, patch 15–60 %, sign 60–90 %, install 90–100 %.
+                    val overall = when (step) {
+                        BloomPatcher.STEP_COPY -> 0.15f * p
+                        BloomPatcher.STEP_PATCH -> 0.15f + 0.45f * p
+                        else -> 0.6f + 0.3f * p
+                    }
+                    phase = Phase.Working(step, overall)
+                }
+            }
+        }
+        result.onSuccess { files ->
+            phase = if (BloomPatcher.needsRemovalFirst(context)) Phase.RemoveFirst(files) else install(context, files)
+        }.onFailure { e ->
+            phase = Phase.Failed(e.message ?: e.javaClass.simpleName, patcher.log.toString() + "\n" + e.stackTraceToString().take(3000))
+        }
+    }
+
+    // After the user removes the Play Store Discord (or allows installs), carry on by itself.
+    val owner = LocalLifecycleOwner.current
+    DisposableEffect(owner) {
+        val obs = LifecycleEventObserver { _, e ->
+            if (e != Lifecycle.Event.ON_RESUME) return@LifecycleEventObserver
+            val p = phase
+            if (p is Phase.RemoveFirst && readDiscord(context).version == null) phase = install(context, p.files)
+            if (p is Phase.NeedsPermission && ApkInstaller.canInstall(context)) attempt++
+        }
+        owner.lifecycle.addObserver(obs)
+        onDispose { owner.lifecycle.removeObserver(obs) }
+    }
+
+    val key = when (phase) {
+        is Phase.Working, is Phase.Confirming -> 0
+        else -> phase.javaClass.simpleName.hashCode()
+    }
+    AnimatedContent(key, transitionSpec = { fadeIn(tween(300)) togetherWith fadeOut(tween(200)) }, label = "install") { _ ->
         Column(Modifier.fillMaxSize().padding(horizontal = 24.dp).padding(top = 40.dp, bottom = 24.dp)) {
-            if (s == 1) Installing(progress, steps) else Ready(onDone)
+            when (val p = phase) {
+                is Phase.Working -> Installing(p.step, p.progress, discordVersion)
+                is Phase.Confirming -> Installing(BloomPatcher.STEP_INSTALL, 0.95f, discordVersion)
+                is Phase.RemoveFirst -> RemoveFirst()
+                Phase.NeedsPermission -> NeedsPermission()
+                Phase.Ready -> Ready(onDone)
+                is Phase.Failed -> Failed(p, onRetry = { attempt++ }, onDone = onDone)
+            }
         }
     }
 }
 
+private fun install(context: Context, files: List<File>): Phase =
+    runCatching {
+        ApkInstaller.installAll(context, files)
+        Phase.Confirming(files) as Phase
+    }.getOrElse { Phase.Failed("Android's installer couldn't start: ${it.message}", it.stackTraceToString().take(2000)) }
+
 @Composable
-private fun Installing(progress: Float, steps: List<Pair<String, Float>>) {
-    var prev = 0f
-    var stage = "Done"
-    val rows = steps.map { (label, until) ->
-        val st = when {
-            progress >= until -> 2
-            progress >= prev -> 1
-            else -> 0
-        }
-        if (st == 1) stage = "$label…"
-        prev = until
-        Triple(label, st, until)
-    }
+private fun Installing(step: Int, progress: Float, version: String?) {
+    val rows = listOf(
+        "Copying Discord ${version ?: ""}".trim(),
+        "Adding Bloom",
+        "Signing the app",
+        "Waiting for you to tap Install",
+    )
+    val stage = rows.getOrElse(step) { "Working" } + "…"
 
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        PreviewNote()
         Text("Installing Bloom", fontFamily = BloomRounded, fontWeight = FontWeight.Bold, fontSize = 28.sp)
         Text("Keep Bloom Manager open. This takes about a minute.", fontSize = 15.sp, lineHeight = 22.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Row(Modifier.fillMaxWidth().padding(top = 8.dp)) {
@@ -106,13 +181,18 @@ private fun Installing(progress: Float, steps: List<Pair<String, Float>>) {
         }
         WavyLinearProgress(progress, large = true, label = "Installing Bloom")
         Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            rows.forEach { (label, st, _) ->
+            rows.forEachIndexed { i, label ->
+                val st = when {
+                    i < step -> 2
+                    i == step -> 1
+                    else -> 0
+                }
                 Row(Modifier.padding(vertical = 9.dp, horizontal = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                     Box(Modifier.size(28.dp), contentAlignment = Alignment.Center) {
                         when (st) {
                             1 -> WavyCircularProgress(24.dp, label = label)
                             2 -> Box(Modifier.size(28.dp).background(MaterialTheme.colorScheme.primary, CircleShape), contentAlignment = Alignment.Center) {
-                                Icon(BloomIcons.Check, null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(14.dp))
+                                Icon(BloomIcons.Check, null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(16.dp))
                             }
                             else -> Box(Modifier.size(28.dp).border(2.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape))
                         }
@@ -125,7 +205,62 @@ private fun Installing(progress: Float, steps: List<Pair<String, Float>>) {
 }
 
 @Composable
-private fun androidx.compose.foundation.layout.ColumnScope.Ready(onDone: () -> Unit) {
+private fun ColumnScope.RemoveFirst() {
+    val context = LocalContext.current
+    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Text("One more step", fontFamily = BloomRounded, fontWeight = FontWeight.Bold, fontSize = 28.sp)
+        Text(
+            "Bloom is ready to install, but your current Discord came from the Play Store. Android only lets an app " +
+                "replace itself, so that Discord has to be removed first.",
+            fontSize = 15.sp, lineHeight = 22.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Text(
+            "Your account, servers and messages are safe: they live on Discord's servers. You'll just sign in again. " +
+                "Bloom carries on by itself as soon as Discord is removed.",
+            fontSize = 15.sp, lineHeight = 22.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+    BigButton("Remove Play Store Discord") {
+        runCatching { context.startActivity(Intent(Intent.ACTION_DELETE, Uri.parse("package:$DISCORD_PACKAGE")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+    }
+}
+
+@Composable
+private fun ColumnScope.NeedsPermission() {
+    val context = LocalContext.current
+    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Text("Allow installing", fontFamily = BloomRounded, fontWeight = FontWeight.Bold, fontSize = 28.sp)
+        Text(
+            "Android needs your OK for Bloom Manager to install apps. Turn on \"Allow from this source\", then come back. Bloom carries on by itself.",
+            fontSize = 15.sp, lineHeight = 22.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+    BigButton("Open settings") { ApkInstaller.openInstallPermission(context) }
+}
+
+@Composable
+private fun ColumnScope.Failed(p: Phase.Failed, onRetry: () -> Unit, onDone: () -> Unit) {
+    val context = LocalContext.current
+    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Text("Bloom couldn't install", fontFamily = BloomRounded, fontWeight = FontWeight.Bold, fontSize = 28.sp)
+        Text(p.message, fontSize = 15.sp, lineHeight = 22.sp, color = MaterialTheme.colorScheme.tertiary)
+        Text("Nothing on your phone was changed.", fontSize = 15.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (p.details.isNotBlank()) {
+            TextButton(onClick = {
+                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                cm.setPrimaryClip(ClipData.newPlainText("Bloom install details", "Bloom Manager install failed\n${p.message}\n\n${p.details}"))
+                Toast.makeText(context, "Details copied. Paste them to Claude.", Toast.LENGTH_SHORT).show()
+            }) { Text("Copy details") }
+        }
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        BigButton("Try again", onClick = onRetry)
+        TextButton(onClick = onDone, modifier = Modifier.fillMaxWidth().height(48.dp)) { Text("Back", fontSize = 15.sp, fontWeight = FontWeight.Bold) }
+    }
+}
+
+@Composable
+private fun ColumnScope.Ready(onDone: () -> Unit) {
     val context = LocalContext.current
     Column(
         Modifier.weight(1f).fillMaxWidth(),
@@ -138,35 +273,17 @@ private fun androidx.compose.foundation.layout.ColumnScope.Ready(onDone: () -> U
         Text("Bloom is ready", fontFamily = BloomRounded, fontWeight = FontWeight.Bold, fontSize = 28.sp)
         Text(
             buildAnnotatedString {
-                append("Open Discord, sign in, then tap ")
+                append("Open Discord, sign in if it asks, then tap ")
                 withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)) { append("Bloom") }
                 append(" in your profile's bottom bar.")
             },
-            textAlign = TextAlign.Center,
-            fontSize = 15.sp,
-            lineHeight = 22.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center, fontSize = 15.sp, lineHeight = 22.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        PreviewNote()
     }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         BigButton("Open Discord") {
             if (!openDiscord(context)) Toast.makeText(context, "Couldn't open Discord.", Toast.LENGTH_SHORT).show()
         }
-        TextButton(onClick = onDone, modifier = Modifier.fillMaxWidth().height(48.dp)) {
-            Text("Done", fontSize = 15.sp, fontWeight = FontWeight.Bold)
-        }
+        TextButton(onClick = onDone, modifier = Modifier.fillMaxWidth().height(48.dp)) { Text("Done", fontSize = 15.sp, fontWeight = FontWeight.Bold) }
     }
-}
-
-/** Says plainly that the install steps are a preview in this test build. */
-@Composable
-private fun PreviewNote() {
-    Text(
-        "Preview: the real installer is the next piece being built. For now, add Bloom with the LSPatch guide.",
-        fontSize = 13.sp,
-        lineHeight = 18.sp,
-        color = MaterialTheme.colorScheme.onTertiaryContainer,
-        modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.tertiaryContainer, RoundedCornerShape(16.dp)).padding(horizontal = 14.dp, vertical = 10.dp),
-    )
 }
