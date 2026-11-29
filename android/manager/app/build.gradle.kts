@@ -14,7 +14,7 @@ android {
         targetSdk = 35
         // Each GitHub build gets a higher number, so a new APK installs over the old one.
         versionCode = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
-        versionName = "0.4.5-test"
+        versionName = "0.4.6-test"
     }
 
     signingConfigs {

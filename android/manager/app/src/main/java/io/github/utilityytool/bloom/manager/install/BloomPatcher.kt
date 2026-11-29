@@ -46,7 +46,9 @@ class BloomPatcher(private val context: Context) {
             val src = File(path)
             val name = if (i == 0) "base.apk" else src.name
             val dst = File(input, name)
-            if (i == 0 && copyOriginalIfPatched(src, dst)) note("Using the original kept inside the patched Discord")
+            // A Discord that already has Bloom keeps each original piece inside the patched one;
+            // use those originals, so nothing gets built in twice and the files stay clean.
+            if (copyOriginalIfPatched(src, dst)) note("Using the original kept inside ${src.name}")
             else src.copyTo(dst, overwrite = true)
             onStep(STEP_COPY, (i + 1f) / sources.size)
         }
@@ -152,15 +154,27 @@ class BloomPatcher(private val context: Context) {
         ZipFile(apk).use { zip ->
             java.util.zip.ZipOutputStream(counter).use { out ->
                 for (e in zip.entries().asSequence()) {
-                    if (e.isDirectory || e.name.startsWith("META-INF/")) continue
-                    val bytes = zip.getInputStream(e).use { it.readBytes() }
+                    // Skip old signatures and anything a previous patch left behind.
+                    if (e.isDirectory || e.name.startsWith("META-INF/") || e.name.startsWith("assets/lspatch/")) continue
                     val entry = java.util.zip.ZipEntry(e.name)
                     val store = e.name.endsWith(".so") || e.name == "resources.arsc" || e.method == java.util.zip.ZipEntry.STORED
                     if (store) {
-                        val crc = java.util.zip.CRC32().apply { update(bytes) }
+                        // Stored files need their size and checksum up front: read once to measure,
+                        // then again to copy, so even huge files never sit in memory.
+                        val crc = java.util.zip.CRC32()
+                        var size = 0L
+                        zip.getInputStream(e).use { input ->
+                            val buf = ByteArray(64 * 1024)
+                            while (true) {
+                                val n = input.read(buf)
+                                if (n < 0) break
+                                crc.update(buf, 0, n)
+                                size += n
+                            }
+                        }
                         entry.method = java.util.zip.ZipEntry.STORED
-                        entry.size = bytes.size.toLong()
-                        entry.compressedSize = bytes.size.toLong()
+                        entry.size = size
+                        entry.compressedSize = size
                         entry.crc = crc.value
                         // Pad the header's extra field so the file data starts on the boundary.
                         val align = if (e.name.endsWith(".so")) 4096 else 4
@@ -176,7 +190,7 @@ class BloomPatcher(private val context: Context) {
                         entry.extra = extra
                     }
                     out.putNextEntry(entry)
-                    out.write(bytes)
+                    zip.getInputStream(e).use { it.copyTo(out, 64 * 1024) }
                     out.closeEntry()
                 }
             }
