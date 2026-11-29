@@ -97,21 +97,26 @@ function probe(top: any): string {
     return `Couldn't find the profile bar here (saw ${seen} pieces). Open your profile and try again.`;
   }
 
-  // 2. The bar is the closest view whose separate children hold three or more different labels.
+  // 2. The bar's items are the closest piece whose separate children hold three or more different
+  //    labels. That piece can be one of Discord's own components (a list, a wrapper) rather than a
+  //    view, so any kind counts; the bar itself is then the closest view at or above it.
   //    Discord keeps other screens loaded too, so every copy of every label is considered.
-  let node: any = null;
+  let group: any = null;
   const up = (x: any) => parentOf.get(x);
   for (const start of labels.flatMap((l) => found[l])) {
     for (let a = up(start); a; a = up(a)) {
-      if (a.tag === HOST_COMPONENT && labelsInSeparateChildren(a, found, up) >= 3) {
-        if (!node || depthOf(a, up) > depthOf(node, up)) node = a;
+      if (labelsInSeparateChildren(a, found, up) >= 3) {
+        if (!group || depthOf(a, up) > depthOf(group, up)) group = a;
         break;
       }
     }
   }
   report.barCopies = labels.map((l) => `${l}×${found[l].length}`).join(" ");
+  let node: any = group;
+  while (node && node.tag !== HOST_COMPONENT) node = up(node);
   if (!node) {
-    report.bar = "labels found, but not in one bar";
+    report.bar = group ? "labels grouped, but no view holds them" : "labels found, but not in one bar";
+    report.barPath = describePath(found[labels[0]][0], up, 16);
     return "Found the labels, but not together in one bar.";
   }
 
@@ -126,7 +131,7 @@ function probe(top: any): string {
   barType = owner && owner.memoizedProps ? owner.type : null;
   barStyle = style;
   report.bar = `found (${labels.join(", ")})`;
-  report.barPath = describePath(node, up);
+  report.barPath = describePath(group, up, 10);
   emit("bar-found");
   return "found";
 }
@@ -178,11 +183,15 @@ function styleHas(style: any, target: any): boolean {
   return false;
 }
 
-function describePath(node: any, up: (x: any) => any): string {
+/** The pieces from `node` upwards, e.g. "RCTText(6) < Text(11) < …", with each piece's kind. */
+function describePath(node: any, up: (x: any) => any, max: number): string {
   const names: string[] = [];
-  for (let x = node, i = 0; x && i < 8; x = up(x), i++) {
+  for (let x = node, i = 0; x && i < max; x = up(x), i++) {
     const t = x.type;
-    names.push(typeof t === "string" ? t : t?.displayName ?? t?.name ?? String(x.tag));
+    const name = typeof t === "string" ? t : t?.displayName ?? t?.name ?? t?.render?.name ?? "";
+    let kids = 0;
+    for (let c = x.child; c; c = c.sibling) kids++;
+    names.push(`${name || "?"}(${x.tag}${kids > 1 ? "," + kids + " kids" : ""})`);
   }
   return names.join(" < ");
 }
