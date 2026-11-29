@@ -1,11 +1,14 @@
 // Material 3 switch, 52 × 32. The thumb grows and slides on the native thread, so it stays smooth
 // even while Discord is busy.
+import { motion } from "../motion";
 import { h, rn } from "../react";
 import { C } from "../theme";
 
 export function Switch(props: { on: boolean; onToggle: () => void; label: string }) {
   const { View } = rn();
-  // Plain Views for now (Discord's Animated.View can't be used); the slide returns with Reanimated.
+  // The thumb glides with Reanimated's layout transition when available (UI thread); otherwise it jumps.
+  const M = motion();
+  const Thumb = M && M.glide ? M.View : View;
   return (
     <View
       accessible
@@ -25,7 +28,8 @@ export function Switch(props: { on: boolean; onToggle: () => void; label: string
         justifyContent: "center",
       }}
     >
-      <View
+      <Thumb
+        layout={M && M.glide ? M.glide : undefined}
         style={{
           position: "absolute",
           left: props.on ? 22 : 6,

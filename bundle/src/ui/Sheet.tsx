@@ -4,12 +4,13 @@ import { BUD, WORDMARK } from "../assets";
 import { jsHeapMB } from "../memory";
 import { showToast } from "../native";
 import { DEFAULT_ON, PLUGINS } from "../plugins";
-import { h, react, rn } from "../react";
+import { Frag, h, react, rn } from "../react";
 import { report } from "../report";
 import { C } from "../theme";
 import { Spinner } from "./Spinner";
 import { Switch } from "./Switch";
 import { Safe } from "./Safe";
+import { motion } from "../motion";
 
 const ICONS = {
   speed: "Speed",
@@ -20,8 +21,20 @@ const ICONS = {
 export function Sheet(props: { visible: boolean; mode: "menu" | "report"; onClose: () => void }) {
   const R = react();
   const { Modal, View, BackHandler } = rn();
+  const M = motion();
 
-  // The phone's back button closes the sheet (a Modal does this itself; Bloom's own layer doesn't).
+  // Stay mounted briefly after closing so the slide-out can play.
+  const [mounted, setMounted] = R.useState(props.visible);
+  R.useEffect(() => {
+    if (props.visible) {
+      setMounted(true);
+      return;
+    }
+    const t = setTimeout(() => setMounted(false), M ? 260 : 0);
+    return () => clearTimeout(t);
+  }, [props.visible]);
+
+  // The phone's back button closes the sheet.
   R.useEffect(() => {
     if (!props.visible || !BackHandler) return;
     const sub = BackHandler.addEventListener("hardwareBackPress", () => {
@@ -37,51 +50,78 @@ export function Sheet(props: { visible: boolean; mode: "menu" | "report"; onClos
     };
   }, [props.visible]);
 
-  // Discord's copy of React Native's Animated.View fails to draw, so for now the sheet simply
-  // appears and disappears. The slide comes back with Reanimated (see report: reanimated).
-  if (!props.visible) return null;
-  report.sheetDrawn += 1;
+  if (!mounted && !props.visible) return null;
+  if (props.visible) report.sheetDrawn += 1;
+
+  const panelStyle = {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    bottom: 0,
+    backgroundColor: C.surface,
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
+    paddingHorizontal: 16,
+    paddingBottom: 28,
+  };
+  const content = (
+    <>
+      <View style={{ alignItems: "center", paddingTop: 14, paddingBottom: 10 }}>
+        <View style={{ width: 32, height: 4, borderRadius: 2, backgroundColor: C.outline }} />
+      </View>
+      <Safe name="sheet content">{props.mode === "report" ? <Report onBack={props.onClose} /> : <Menu />}</Safe>
+    </>
+  );
+  const scrimProps = {
+    accessible: true,
+    accessibilityLabel: "Close Bloom",
+    onStartShouldSetResponder: () => true,
+    onResponderRelease: props.onClose,
+    style: { position: "absolute", left: 0, top: 0, right: 0, bottom: 0, backgroundColor: C.scrim },
+  };
+
+  // Plain versions, used if smooth motion isn't available or fails.
+  const plainScrim = <View {...scrimProps} />;
+  const plainPanel = <View style={panelStyle}>{content}</View>;
+
+  const scrim = props.visible ? (
+    M ? (
+      <Safe name="motion scrim" fallback={plainScrim}>
+        <M.View {...scrimProps} entering={M.fadeIn} exiting={M.fadeOut} />
+      </Safe>
+    ) : (
+      plainScrim
+    )
+  ) : null;
+  const panel = props.visible ? (
+    M ? (
+      <Safe name="motion panel" fallback={plainPanel}>
+        <M.View style={panelStyle} entering={M.sheetIn} exiting={M.sheetOut}>
+          {content}
+        </M.View>
+      </Safe>
+    ) : (
+      plainPanel
+    )
+  ) : null;
 
   const body = (
-    <View style={{ flex: 1 }}>
-      <Safe name="sheet scrim">
-        <View
-          accessible
-          accessibilityLabel="Close Bloom"
-          onStartShouldSetResponder={() => true}
-          onResponderRelease={props.onClose}
-          style={{ flex: 1, backgroundColor: C.scrim }}
-        />
-      </Safe>
-      <Safe name="sheet panel">
-        <View
-          style={{
-            position: "absolute",
-            left: 0,
-            right: 0,
-            bottom: 0,
-            backgroundColor: C.surface,
-            borderTopLeftRadius: 28,
-            borderTopRightRadius: 28,
-            paddingHorizontal: 16,
-            paddingBottom: 28,
-          }}
-        >
-          <View style={{ alignItems: "center", paddingTop: 14, paddingBottom: 10 }}>
-            <View style={{ width: 32, height: 4, borderRadius: 2, backgroundColor: C.outline }} />
-          </View>
-          <Safe name="sheet content">{props.mode === "report" ? <Report onBack={props.onClose} /> : <Menu />}</Safe>
-        </View>
-      </Safe>
+    <View pointerEvents={props.visible ? "auto" : "none"} style={{ position: "absolute", left: 0, top: 0, right: 0, bottom: 0 }}>
+      {scrim}
+      {panel}
     </View>
   );
 
+  // A Modal draws above everything, including Discord's own pop-up screens. If it fails, Bloom's
+  // own layer is used instead.
   return Modal ? (
-    <Modal visible transparent statusBarTranslucent animationType="none" onRequestClose={props.onClose}>
-      {body}
-    </Modal>
+    <Safe name="modal" fallback={body}>
+      <Modal visible transparent statusBarTranslucent animationType="none" onRequestClose={props.onClose}>
+        {body}
+      </Modal>
+    </Safe>
   ) : (
-    <View style={{ position: "absolute", left: 0, top: 0, right: 0, bottom: 0 }}>{body}</View>
+    body
   );
 }
 

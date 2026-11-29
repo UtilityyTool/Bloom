@@ -7,6 +7,7 @@ import { report, reportText } from "../report";
 import { C } from "../theme";
 import { Safe } from "./Safe";
 import { Sheet } from "./Sheet";
+import { on } from "../bus";
 
 // Bloom is added to every screen layer Discord draws. Some of those layers are never visible,
 // so every copy shows its button: only the visible one can actually be seen.
@@ -16,11 +17,22 @@ export function BloomLayer() {
   const [open, setOpen] = R.useState(false);
   const [mode, setMode] = R.useState("menu" as "menu" | "report");
 
+  // How many Bloom items are in Discord's profile bar right now. While there's one, the floating
+  // button hides; it comes back on screens without the bar.
+  const [barItems, setBarItems] = R.useState(0);
+
   R.useEffect(() => {
     report.uiMounted = true;
     report.layers += 1;
+    const offOpen = on("open", (m: "menu" | "report") => {
+      setMode(m ?? "menu");
+      setOpen(true);
+    });
+    const offBar = on("bar-item", (delta: number) => setBarItems((n: number) => Math.max(0, n + delta)));
     return () => {
       report.layers -= 1;
+      offOpen();
+      offBar();
     };
   }, []);
 
@@ -51,7 +63,7 @@ export function BloomLayer() {
 
   return (
     <View pointerEvents="box-none" style={{ position: "absolute", left: 0, top: 0, right: 0, bottom: 0 }}>
-      {open ? null : (
+      {open || barItems > 0 ? null : (
       <View
         accessible
         accessibilityRole="button"

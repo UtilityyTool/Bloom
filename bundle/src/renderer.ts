@@ -17,6 +17,13 @@ export const renderers: RendererInfo[] = [];
 
 const noop = () => {};
 
+let commitListener: ((root: any) => void) | null = null;
+
+/** Called after each screen update with the updated root (see bar.ts). Keep it cheap. */
+export function onCommit(fn: (root: any) => void): void {
+  commitListener = fn;
+}
+
 export function listenForRenderer(): void {
   try {
     if (globalThis.__REACT_DEVTOOLS_GLOBAL_HOOK__ !== undefined) return;
@@ -35,7 +42,13 @@ export function listenForRenderer(): void {
         return id;
       },
       onScheduleFiberRoot: noop,
-      onCommitFiberRoot: noop,
+      onCommitFiberRoot(_id: any, root: any) {
+        try {
+          if (commitListener) commitListener(root);
+        } catch {
+          // never let Bloom interfere with Discord's rendering
+        }
+      },
       onCommitFiberUnmount: noop,
       onPostCommitFiberRoot: noop,
       setStrictMode: noop,

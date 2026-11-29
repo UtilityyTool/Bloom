@@ -72,7 +72,14 @@ const PIECES: Array<{ name: string; test: (e: any) => boolean; optional?: boolea
     name: "Animated",
     test: (e) => typeof e.timing === "function" && typeof e.spring === "function" && typeof e.Value === "function" && !!e.View,
   },
-  { name: "Modal", test: (e) => !!e.defaultProps && hasOwn(e.defaultProps, "hardwareAccelerated"), optional: true },
+  {
+    name: "Modal",
+    test: (e) =>
+      (!!e.defaultProps && hasOwn(e.defaultProps, "hardwareAccelerated")) ||
+      named("Modal")(e) ||
+      (typeof e === "function" && e.name === "Modal"),
+    optional: true,
+  },
   { name: "TextInput", test: named("TextInput"), optional: true },
   { name: "ScrollView", test: named("ScrollView"), optional: true },
   {
