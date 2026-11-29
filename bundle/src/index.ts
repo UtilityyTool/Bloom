@@ -14,7 +14,7 @@ import { report, reportText } from "./report";
 import { setBloomLayer, wrapDiscordRoot } from "./root";
 import { BloomLayer } from "./ui/BloomLayer";
 
-export const VERSION = "0.3.2";
+export const VERSION = "0.3.3";
 
 declare const globalThis: Record<string, any>;
 
@@ -26,6 +26,7 @@ setBloomLayer(BloomLayer);
 wrapDiscordRoot();
 
 onDiscordStarted(() => {
+  report.started = true;
   // If Bloom's button didn't appear, say why in one line instead of failing silently.
   setTimeout(() => {
     // Test builds: always say what happened. Only when something went wrong, copy the full

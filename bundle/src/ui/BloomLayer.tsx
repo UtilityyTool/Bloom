@@ -2,7 +2,8 @@
 // into the profile's bottom bar) and the sheet. Tap = menu, long-press = Bloom report.
 import { BUD } from "../assets";
 import { h, react, rn } from "../react";
-import { report } from "../report";
+import { copyText, showToast } from "../native";
+import { report, reportText } from "../report";
 import { C } from "../theme";
 import { Safe } from "./Safe";
 import { Sheet } from "./Sheet";
@@ -31,14 +32,18 @@ export function BloomLayer() {
     held.current = false;
     holdTimer.current = setTimeout(() => {
       held.current = true;
-      setMode("report");
-      setOpen(true);
-    }, 500);
+      // Holding copies the report straight away: it works even if the menu can't open.
+      report.lastAction = "hold";
+      const copied = copyText(reportText((globalThis as any).bloom?.version ?? "?"));
+      showToast(copied ? "Bloom report copied. Paste it to Claude." : "Bloom couldn't copy the report.");
+    }, 600);
     return true;
   };
   const endTouch = () => {
     clearTimeout(holdTimer.current);
     if (!held.current) {
+      report.lastAction = "tap";
+      report.taps += 1;
       setMode("menu");
       setOpen(true);
     }
@@ -53,6 +58,7 @@ export function BloomLayer() {
         accessibilityHint="Hold for the Bloom report"
         onStartShouldSetResponder={startTouch}
         onResponderRelease={endTouch}
+        onResponderTerminationRequest={() => false}
         onResponderTerminate={() => clearTimeout(holdTimer.current)}
         style={{
           position: "absolute",

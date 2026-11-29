@@ -61,6 +61,7 @@ export function Sheet(props: { visible: boolean; mode: "menu" | "report"; onClos
   ).current;
 
   if (!shown && !props.visible) return null;
+  report.sheetDrawn += 1;
 
   // Normally the sheet opens in a Modal (above everything, back button closes it). If this Discord
   // build has no Modal we can use, it's drawn in Bloom's own full-screen layer instead.
