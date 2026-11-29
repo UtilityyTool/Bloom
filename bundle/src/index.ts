@@ -7,18 +7,20 @@
 // Bloom's UI sits inside an error boundary, so a mistake means "no Bloom this time", never a crash.
 
 import { onDiscordStarted, watchMetro } from "./metro";
+import { listenForRenderer } from "./renderer";
 import { showToast } from "./native";
 import { react, rn } from "./react";
 import { report } from "./report";
 import { setBloomLayer, wrapDiscordRoot } from "./root";
 import { BloomLayer } from "./ui/BloomLayer";
 
-export const VERSION = "0.2.5";
+export const VERSION = "0.2.6";
 
 declare const globalThis: Record<string, any>;
 
 globalThis.bloom = { version: VERSION, loadedAt: Date.now(), report };
 
+listenForRenderer();
 watchMetro();
 setBloomLayer(BloomLayer);
 wrapDiscordRoot();
@@ -28,7 +30,7 @@ onDiscordStarted(() => {
   setTimeout(() => {
     // Test builds: always say what happened, so a missing button can be explained from one pop-up.
     if (report.uiMounted) {
-      showToast(`Bloom ${VERSION}: button on ${report.layers} layer(s): ${report.renderedKeys.join("/") || "-"}`);
+      showToast(`Bloom ${VERSION}: button on ${report.layers} layer(s). React ${report.reactVersion} via ${report.reactHow}, ${report.reactCopies} copies`);
       return;
     }
     // Look again now so the message names the real reason.
@@ -48,7 +50,7 @@ onDiscordStarted(() => {
         ? "couldn't find React"
         : report.missing.length
           ? `missing ${report.missing.join(", ")}`
-          : report.errors[0] ??
+          : (report.errors[0] ? `[React ${report.reactVersion}/${report.reactHow}/${report.reactCopies}x, renderer ${report.rendererVersion || "?"}] ${report.errors[0]}` : null) ??
             `screens ${report.appKeys.join("/") || "-"}, drawn ${report.renderedKeys.join("/") || "-"}`;
     showToast(`Bloom ${VERSION}: no button (${why})`);
   }, 6000);

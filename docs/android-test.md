@@ -46,7 +46,7 @@ Later, Bloom Manager will do all of this with one button.
 
 - You should see **"Bloom loaded"**, then the round Bloom button. Tap it: the menu slides up.
 - Drag the little handle down, tap outside, or press back to close it.
-- If you see **"Bloom 0.2.5: no button (...)"**, screenshot it.
+- If you see **"Bloom 0.2.6: no button (...)"**, screenshot it.
 - If you see **"Bloom couldn't start on this Discord version"**, send a screenshot plus your Discord version (Settings, scroll to the bottom).
 - If you see nothing at all, send a screenshot of LSPatch's **Logs** tab, if it has one, and say which Discord version you have.
 

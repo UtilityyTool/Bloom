@@ -51,6 +51,21 @@ export function findExports(test: (exports: any) => boolean, oldestFirst = false
   return null;
 }
 
+/** How many loaded modules match `test` (for the Bloom report). */
+export function countExports(test: (exports: any) => boolean): number {
+  let n = 0;
+  for (const m of seen) {
+    const exp = m.exports;
+    if (exp == null) continue;
+    try {
+      if (test(exp) || (hasOwn(exp, "default") && exp.default != null && test(exp.default))) n++;
+    } catch {
+      // skip
+    }
+  }
+  return n;
+}
+
 /** True if `obj` has `key`, without running a getter. */
 export function hasOwn(obj: any, key: string): boolean {
   try {

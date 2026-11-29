@@ -319,7 +319,7 @@ private class Health(private val dir: File) {
     }
 
     companion object {
-        const val LOADER_VERSION = "0.2.5"
+        const val LOADER_VERSION = "0.2.6"
         const val MAX_STRIKES = 3
     }
 }

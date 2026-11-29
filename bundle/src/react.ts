@@ -5,7 +5,8 @@
 // Text...). So each building block is found on its own, by a shape it always has, with the
 // catalog used first when it does exist. Optional pieces have simple fallbacks.
 
-import { findExports, hasOwn } from "./metro";
+import { countExports, findExports, hasOwn } from "./metro";
+import { mainRenderer } from "./renderer";
 import { report } from "./report";
 
 let React: any = null;
@@ -24,11 +25,32 @@ const looksLikeReact = (e: any) =>
   typeof e.useRef === "function" &&
   typeof e.version === "string";
 
+const internalsOf = (e: any) => {
+  for (const k of INTERNALS) if (hasOwn(e, k)) return e[k];
+  return undefined;
+};
+
 export function react(): any {
   if (React) return React;
-  // Discord's real React: the first one loaded that has React's internals. Drawing with any other
-  // look-alike makes Discord's renderer throw at the very top of the screen.
-  React = findExports((e) => looksLikeReact(e) && INTERNALS.some((k) => hasOwn(e, k)), true);
+  // Discord bundles more than one React. The right one is the one its renderer uses:
+  //  1. exact: the React whose internals the renderer announced (see renderer.ts);
+  //  2. else the same version as the renderer;
+  //  3. else the first one loaded that has React's internals.
+  const r = mainRenderer();
+  report.rendererVersion = r?.version ? String(r.version) : "";
+  report.reactCopies = countExports((e) => looksLikeReact(e) && internalsOf(e) !== undefined);
+  if (r && r.currentDispatcherRef) {
+    React = findExports((e) => looksLikeReact(e) && internalsOf(e) === r.currentDispatcherRef, true);
+    if (React) report.reactHow = "renderer";
+  }
+  if (!React && r && r.version) {
+    React = findExports((e) => looksLikeReact(e) && e.version === r.version && internalsOf(e) !== undefined, true);
+    if (React) report.reactHow = "version";
+  }
+  if (!React) {
+    React = findExports((e) => looksLikeReact(e) && internalsOf(e) !== undefined, true);
+    if (React) report.reactHow = "first";
+  }
   if (React) report.reactVersion = React.version;
   report.react = !!React;
   if (!React) throw new Error("React not found");
@@ -68,7 +90,8 @@ const PIECES: Array<{ name: string; test: (e: any) => boolean; optional?: boolea
 
 export function rn(): any {
   if (kit) return kit;
-  const catalog = findExports((e) => hasOwn(e, "View") && hasOwn(e, "Text") && hasOwn(e, "Animated"));
+  // Oldest first: React Native's own pieces load early; look-alikes from a second React load later.
+  const catalog = findExports((e) => hasOwn(e, "View") && hasOwn(e, "Text") && hasOwn(e, "Animated"), true);
   const found: any = {};
   const missing: string[] = [];
   for (const piece of PIECES) {
@@ -80,7 +103,7 @@ export function rn(): any {
         value = null;
       }
     }
-    if (!value) value = findExports(piece.test);
+    if (!value) value = findExports(piece.test, true);
     if (value) found[piece.name] = value;
     else if (!piece.optional) missing.push(piece.name);
     report.pieces[piece.name] = value ? (catalog ? "catalog" : "found") : piece.optional ? "fallback" : "missing";
