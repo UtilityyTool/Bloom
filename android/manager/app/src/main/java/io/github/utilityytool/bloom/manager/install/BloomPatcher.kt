@@ -141,23 +141,39 @@ class BloomPatcher(private val context: Context) {
     }.getOrDefault(false)
 
     /**
-     * Rewrites [apk] as a plain zip with the same files. Files Android reads straight from the APK
-     * (resources.arsc, native libraries) stay uncompressed; the engine aligns them when it writes.
+     * Rewrites [apk] as a plain zip with the same files, laid out the way Android needs:
+     * native libraries (.so) and resources.arsc are stored uncompressed, and native libraries start
+     * on a 4 KiB page boundary (resources.arsc on 4 bytes), because Android reads them straight out
+     * of the APK. The engine keeps this layout when it signs the file, so it has to be right here.
      */
     private fun repack(apk: File) {
         val tmp = File(apk.parentFile, apk.name + ".tmp")
+        val counter = CountingStream(tmp.outputStream().buffered())
         ZipFile(apk).use { zip ->
-            java.util.zip.ZipOutputStream(tmp.outputStream().buffered()).use { out ->
+            java.util.zip.ZipOutputStream(counter).use { out ->
                 for (e in zip.entries().asSequence()) {
                     if (e.isDirectory || e.name.startsWith("META-INF/")) continue
                     val bytes = zip.getInputStream(e).use { it.readBytes() }
                     val entry = java.util.zip.ZipEntry(e.name)
-                    if (e.name == "resources.arsc" || e.name.endsWith(".so") || e.method == java.util.zip.ZipEntry.STORED) {
+                    val store = e.name.endsWith(".so") || e.name == "resources.arsc" || e.method == java.util.zip.ZipEntry.STORED
+                    if (store) {
                         val crc = java.util.zip.CRC32().apply { update(bytes) }
                         entry.method = java.util.zip.ZipEntry.STORED
                         entry.size = bytes.size.toLong()
                         entry.compressedSize = bytes.size.toLong()
                         entry.crc = crc.value
+                        // Pad the header's extra field so the file data starts on the boundary.
+                        val align = if (e.name.endsWith(".so")) 4096 else 4
+                        val nameLen = e.name.toByteArray(Charsets.UTF_8).size
+                        val dataStart = counter.count + 30 + nameLen + 6 // 6 = padding field header + 2
+                        val pad = ((align - (dataStart % align)) % align).toInt()
+                        val extra = ByteArray(6 + pad)
+                        // Field id 0xD935 (used by Android's zipalign), then its length, then the alignment.
+                        extra[0] = 0x35; extra[1] = 0xD9.toByte()
+                        val len = 2 + pad
+                        extra[2] = (len and 0xFF).toByte(); extra[3] = (len shr 8 and 0xFF).toByte()
+                        extra[4] = (align and 0xFF).toByte(); extra[5] = (align shr 8 and 0xFF).toByte()
+                        entry.extra = extra
                     }
                     out.putNextEntry(entry)
                     out.write(bytes)
@@ -166,6 +182,16 @@ class BloomPatcher(private val context: Context) {
             }
         }
         if (!apk.delete() || !tmp.renameTo(apk)) error("Couldn't tidy ${apk.name}")
+    }
+
+    /** Counts the bytes written, so [repack] knows where each file's data will start. */
+    private class CountingStream(private val inner: java.io.OutputStream) : java.io.OutputStream() {
+        var count = 0L
+            private set
+        override fun write(b: Int) { inner.write(b); count++ }
+        override fun write(b: ByteArray, off: Int, len: Int) { inner.write(b, off, len); count += len }
+        override fun flush() = inner.flush()
+        override fun close() = inner.close()
     }
 
     private fun note(msg: String) {
