@@ -27,6 +27,8 @@ export const report = {
   barLook: "",
   backEvents: 0,
   backHints: "",
+  backGuards: 0,
+  openEvents: [] as string[],
   barBorrow: "",
   barItemProps: "",
   barSearched: 0,

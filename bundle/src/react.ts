@@ -147,6 +147,8 @@ export function rn(): any {
   if (!found.PanResponder) found.PanResponder = { create: () => ({ panHandlers: {} }) };
   // useAnimatedValue stays absent when missing: ui/anim.ts handles that.
 
+  // Keep the catalog too, for pieces Bloom reaches for rarely (like the device event emitter).
+  Object.defineProperty(found, "__catalog", { value: catalog, enumerable: false });
   kit = found;
   return kit;
 }

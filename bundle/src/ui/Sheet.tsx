@@ -6,7 +6,8 @@ import { showToast } from "../native";
 import { DEFAULT_ON, PLUGINS } from "../plugins";
 import { h, react, rn } from "../react";
 import { report } from "../report";
-import { findExports, hasOwn } from "../metro";
+import { findExports } from "../metro";
+import { takeBack } from "../back";
 import { C } from "../theme";
 import { Spinner } from "./Spinner";
 import { Switch } from "./Switch";
@@ -142,12 +143,15 @@ export function Sheet(props: { visible: boolean; mode: "menu" | "report"; onClos
   R.useEffect(() => {
     if (!props.visible || !BackHandler) return;
     if (!report.backHints) report.backHints = findBackHints();
+    // Stand in front of Discord's screens for the back gesture while the menu is open.
+    takeBack(props.onClose);
     const sub = BackHandler.addEventListener("hardwareBackPress", () => {
       report.backEvents += 1;
       props.onClose();
       return true;
     });
     return () => {
+      takeBack(null);
       try {
         sub?.remove?.();
       } catch {
