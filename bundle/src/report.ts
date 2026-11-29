@@ -30,6 +30,8 @@ export const report = {
   backGuards: 0,
   gcHow: "",
   tracking: "",
+  sentryHow: "",
+  calm: "",
   updateCheck: "",
   loaderInfo: "",
   calmHints: "",

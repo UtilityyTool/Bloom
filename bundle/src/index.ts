@@ -18,7 +18,7 @@ import { report, reportText } from "./report";
 import { setBloomLayer, wrapDiscordRoot } from "./root";
 import { BloomLayer } from "./ui/BloomLayer";
 
-export const VERSION = "0.5.3";
+export const VERSION = "0.5.4";
 
 declare const globalThis: Record<string, any>;
 
