@@ -97,6 +97,11 @@ function reducedMotionApi(): any {
 }
 
 export function calmAnimations(on: boolean): void {
+  // Paused: switching Discord's Reduce Motion from Bloom crashed Discord (0.5.4). Does nothing
+  // until it's rebuilt safely.
+  report.calm = on ? "paused (on)" : "paused";
+  return;
+  // eslint-disable-next-line no-unreachable
   try {
     const api = reducedMotionApi();
     if (!api) {

@@ -17,7 +17,7 @@ type Opt = { id: string; name: string; desc: string };
 const OPTS: Opt[] = [
   { id: "background", name: "Lighter in the background", desc: "Frees memory while Discord is in the background." },
   { id: "guard", name: "Memory guard", desc: "Refreshes Discord if it gets too big while you're away. Never during calls." },
-  { id: "calm", name: "Calmer animations", desc: "Turns on Discord's Reduce Motion: fewer animations, and animated emoji stay still." },
+  { id: "calm", name: "Calmer animations", desc: "Paused for now: it crashed Discord in the last build. Coming back fixed." },
   { id: "tracking", name: "Block crash tracking", desc: "Stops Discord sending crash and error reports." },
 ];
 const LIMITS: Array<[string, string]> = [
@@ -170,7 +170,7 @@ export function Speed(props: { onBack: () => void }) {
         )}
       </View>
       <Text style={{ color: C.onSurfaceVariant, fontSize: 12, paddingHorizontal: 8, marginTop: 10 }}>
-        Test build: Calmer animations and Block crash tracking work now. The other two come with the next loader update.
+        Test build: Block crash tracking works now. The others come in the next updates.
       </Text>
     </View>
   );
