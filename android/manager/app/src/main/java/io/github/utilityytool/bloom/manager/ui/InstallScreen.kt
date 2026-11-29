@@ -71,7 +71,6 @@ fun InstallScreen(state: AppState, discordVersion: String?, onDone: () -> Unit) 
             delay(16)
         }
         delay(600)
-        state.log("Install preview finished.")
         step = 2
     }
 

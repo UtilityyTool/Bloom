@@ -43,7 +43,9 @@ class AppState(context: Context) {
     }
 
     fun log(text: String, good: Boolean = false) {
-        val next = (listOf(RecentEvent(text, System.currentTimeMillis(), good)) + recent).take(6)
+        // The same thing twice in a row shows once, with the newer time.
+        val rest = if (recent.firstOrNull()?.text == text) recent.drop(1) else recent
+        val next = (listOf(RecentEvent(text, System.currentTimeMillis(), good)) + rest).take(6)
         recent = next
         prefs.edit().putString("recent", next.joinToString("\n") { "${it.time}\t${if (it.good) 1 else 0}\t${it.text.replace("\n", " ")}" }).apply()
     }
@@ -52,7 +54,7 @@ class AppState(context: Context) {
         (prefs.getString("recent", null) ?: "").lines().mapNotNull { line ->
             val parts = line.split("\t", limit = 3)
             if (parts.size < 3) null else RecentEvent(parts[2], parts[0].toLongOrNull() ?: 0L, parts[1] == "1")
-        }
+        }.filter { !it.text.startsWith("Install preview") } // test-build noise from 0.2.0
 }
 
 /** "Today", "Yesterday" or a short date like "Nov 28". */
