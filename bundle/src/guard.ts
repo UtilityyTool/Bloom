@@ -19,6 +19,12 @@ function fixValue(v: any): any {
   return v;
 }
 
+function makeGuard(fn: (...a: any[]) => any): (...a: any[]) => any {
+  return function (this: any, v: any, ...rest: any[]) {
+    return fn.call(this, fixValue(v), ...rest);
+  };
+}
+
 function guardExports(exp: any): void {
   try {
     for (const target of [exp, exp && exp.default]) {
@@ -26,13 +32,13 @@ function guardExports(exp: any): void {
       for (const name of ["handleSetPrefersReducedMotion", "setPrefersReducedMotion"]) {
         const fn = target[name];
         if (typeof fn !== "function" || fn.__bloomGuard) continue;
-        const guarded = function (this: any, v: any, ...rest: any[]) {
-          return fn.call(this, fixValue(v), ...rest);
-        };
+        // Built by a separate function: Discord's JavaScript engine shares a loop's variables
+        // between closures made inside it, so a closure made right here would call the wrong one.
+        const guarded = makeGuard(fn);
         (guarded as any).__bloomGuard = true;
         const desc = Object.getOwnPropertyDescriptor(target, name);
         if (desc && desc.writable) target[name] = guarded;
-        else if (desc && desc.configurable) Object.defineProperty(target, name, { ...desc, value: guarded, get: undefined, set: undefined, writable: true });
+        else if (desc && desc.configurable) Object.defineProperty(target, name, { configurable: true, enumerable: !!desc.enumerable, writable: true, value: guarded });
         else if (!desc) target[name] = guarded;
         else continue;
         report.motionGuard = (report.motionGuard ? report.motionGuard + ", " : "") + name;
