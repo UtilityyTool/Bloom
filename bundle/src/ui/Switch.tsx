@@ -2,18 +2,20 @@
 // even while Discord is busy.
 import { h, react, rn } from "../react";
 import { C, SPRING } from "../theme";
+import { useAnimValue } from "./anim";
 
 export function Switch(props: { on: boolean; onToggle: () => void; label: string }) {
   const R = react();
   const { Pressable, Animated } = rn();
-  const anim = R.useRef(new Animated.Value(props.on ? 1 : 0)).current;
+  const anim = useAnimValue(props.on ? 1 : 0);
 
   R.useEffect(() => {
-    Animated.spring(anim, { toValue: props.on ? 1 : 0, useNativeDriver: true, ...SPRING }).start();
+    if (anim) Animated.spring(anim, { toValue: props.on ? 1 : 0, useNativeDriver: true, ...SPRING }).start();
   }, [props.on]);
 
-  const translateX = anim.interpolate({ inputRange: [0, 1], outputRange: [2, 22] });
-  const scale = anim.interpolate({ inputRange: [0, 1], outputRange: [16 / 24, 1] });
+  // Without an animated value the thumb just jumps to its spot.
+  const translateX = anim ? anim.interpolate({ inputRange: [0, 1], outputRange: [2, 22] }) : props.on ? 22 : 2;
+  const scale = anim ? anim.interpolate({ inputRange: [0, 1], outputRange: [16 / 24, 1] }) : props.on ? 1 : 16 / 24;
 
   return (
     <Pressable

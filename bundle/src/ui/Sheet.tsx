@@ -9,6 +9,7 @@ import { report } from "../report";
 import { C, SPRING } from "../theme";
 import { Spinner } from "./Spinner";
 import { Switch } from "./Switch";
+import { useAnimValue } from "./anim";
 
 const ICONS = {
   speed: "Speed",
@@ -20,11 +21,17 @@ export function Sheet(props: { visible: boolean; mode: "menu" | "report"; onClos
   const R = react();
   const { Modal, View, Pressable, Animated, PanResponder, Dimensions } = rn();
   const height = Dimensions.get("window").height;
-  const slide = R.useRef(new Animated.Value(height)).current;
-  const fade = R.useRef(new Animated.Value(0)).current;
+  const slide = useAnimValue(height);
+  const fade = useAnimValue(0);
+  const animated = !!(slide && fade);
   const [shown, setShown] = R.useState(false);
 
   R.useEffect(() => {
+    if (!animated) {
+      // No animation available: just show or hide.
+      setShown(props.visible);
+      return;
+    }
     if (props.visible) {
       setShown(true);
       slide.setValue(height);
@@ -44,11 +51,11 @@ export function Sheet(props: { visible: boolean; mode: "menu" | "report"; onClos
     PanResponder.create({
       onMoveShouldSetPanResponder: (_e: any, g: any) => g.dy > 6 && Math.abs(g.dy) > Math.abs(g.dx),
       onPanResponderMove: (_e: any, g: any) => {
-        if (g.dy > 0) slide.setValue(g.dy);
+        if (slide && g.dy > 0) slide.setValue(g.dy);
       },
       onPanResponderRelease: (_e: any, g: any) => {
         if (g.dy > 90 || g.vy > 1.2) props.onClose();
-        else Animated.spring(slide, { toValue: 0, useNativeDriver: true, ...SPRING }).start();
+        else if (slide) Animated.spring(slide, { toValue: 0, useNativeDriver: true, ...SPRING }).start();
       },
     }),
   ).current;
@@ -59,7 +66,7 @@ export function Sheet(props: { visible: boolean; mode: "menu" | "report"; onClos
   // build has no Modal we can use, it's drawn in Bloom's own full-screen layer instead.
   const body = (
     <View style={{ flex: 1 }}>
-      <Animated.View style={{ flex: 1, backgroundColor: C.scrim, opacity: fade }}>
+      <Animated.View style={{ flex: 1, backgroundColor: C.scrim, opacity: fade ?? 1 }}>
         <Pressable accessibilityLabel="Close Bloom" style={{ flex: 1 }} onPress={props.onClose} />
       </Animated.View>
       <Animated.View
@@ -74,7 +81,7 @@ export function Sheet(props: { visible: boolean; mode: "menu" | "report"; onClos
           borderTopRightRadius: 28,
           paddingHorizontal: 16,
           paddingBottom: 28,
-          transform: [{ translateY: slide }],
+          transform: [{ translateY: slide ?? 0 }],
         }}
       >
         <View {...drag.panHandlers} style={{ alignItems: "center", paddingTop: 14, paddingBottom: 10 }}>
@@ -205,6 +212,7 @@ function Report(props: { onBack: () => void }) {
     ["Bloom UI drawn", report.uiMounted ? `yes (${report.layers} layers)` : "no"],
     ...Object.keys(report.pieces).map((k) => [k, report.pieces[k]] as [string, string]),
     ["JS heap", `${jsHeapMB() ?? "?"} MB`],
+    ["Animation", report.animHow || "?"],
   ];
   return (
     <ScrollView>

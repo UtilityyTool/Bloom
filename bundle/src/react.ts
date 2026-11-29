@@ -86,6 +86,7 @@ const PIECES: Array<{ name: string; test: (e: any) => boolean; optional?: boolea
     optional: true,
   },
   { name: "Easing", test: (e) => typeof e.linear === "function" && typeof e.bezier === "function", optional: true },
+  { name: "useAnimatedValue", test: (e) => typeof e === "function" && e.name === "useAnimatedValue", optional: true },
 ];
 
 export function rn(): any {
@@ -119,6 +120,7 @@ export function rn(): any {
   if (!found.Easing) found.Easing = { linear: (t: number) => t };
   if (!found.Dimensions) found.Dimensions = { get: () => ({ width: 400, height: 900 }) };
   if (!found.PanResponder) found.PanResponder = { create: () => ({ panHandlers: {} }) };
+  // useAnimatedValue stays absent when missing: ui/anim.ts handles that.
 
   kit = found;
   return kit;

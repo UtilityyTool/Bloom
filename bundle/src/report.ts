@@ -15,6 +15,7 @@ export const report = {
   renderedKeys: [] as string[],
   uiMounted: false,
   layers: 0,
+  animHow: "",
   pieces: {} as Record<string, string>,
   missing: [] as string[],
   errors: [] as string[],
