@@ -25,6 +25,7 @@ export const report = {
   bar: "",
   barPath: "",
   barSearched: 0,
+  barRoots: 0,
   barCopies: "",
   barTexts: [] as string[],
   barInjected: 0,

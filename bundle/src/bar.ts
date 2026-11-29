@@ -25,7 +25,8 @@ let barType: any = null; // the component Discord uses for the bar's container (
 let barStyle: any = null; // a style object that only the bar's container uses
 let makeItem: (() => any) | null = null;
 
-let latestRoot: any = null;
+// Every screen root React has updated (Discord draws some screens, like your profile, as their own).
+const roots = new Set<any>();
 
 export function setBarItem(factory: () => any): void {
   makeItem = factory;
@@ -33,7 +34,7 @@ export function setBarItem(factory: () => any): void {
 
 /** Called by the renderer hook after every screen update. Only keeps a reference: no work. */
 export function onScreenUpdate(root: any): void {
-  latestRoot = root;
+  if (root && !roots.has(root) && roots.size < 32) roots.add(root);
 }
 
 export function barFound(): boolean {
@@ -42,9 +43,17 @@ export function barFound(): boolean {
 
 /** Looks for the profile bar on the current screen. Returns a short message for a pop-up. */
 export function findBarNow(): string {
-  if (!latestRoot) return "Bloom hasn't seen a screen update yet.";
+  if (roots.size === 0) return "Bloom hasn't seen a screen update yet.";
   try {
-    const result = probe(latestRoot.current);
+    let result = "";
+    let searched = 0;
+    report.barRoots = roots.size;
+    for (const root of roots) {
+      result = probe(root.current);
+      searched += report.barSearched;
+      if (barStyle) break;
+    }
+    report.barSearched = searched;
     if (barStyle) return "Found the profile bar. Switch to another tab and back to see Bloom in it.";
     return result;
   } catch (e) {

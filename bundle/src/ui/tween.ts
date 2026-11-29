@@ -39,6 +39,13 @@ export const emphasizedIn: Easing = bezier(0.05, 0.7, 0.1, 1.0);
 export const emphasizedOut: Easing = bezier(0.3, 0.0, 0.8, 0.15);
 /** Material 3 "standard": small moves inside a component (switch thumbs). */
 export const standard: Easing = bezier(0.2, 0.0, 0, 1.0);
+/**
+ * Discord's own page slide, measured frame by frame from its Settings page opening (~310 ms):
+ * near-steady speed that slows into place. Bloom's sheet uses this so it feels native to Discord.
+ */
+export const discordIn: Easing = bezier(0.35, 0.35, 0.65, 1.0);
+/** The same motion in reverse, for closing. */
+export const discordOut: Easing = bezier(0.35, 0.0, 0.65, 0.65);
 /** Kept for compatibility; now the calm Material 3 curve, no overshoot. */
 export const springOut: Easing = emphasizedIn;
 export const easeOut: Easing = (t) => 1 - Math.pow(1 - t, 3);

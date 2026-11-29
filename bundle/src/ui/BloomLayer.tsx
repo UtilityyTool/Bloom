@@ -16,6 +16,8 @@ export function BloomLayer() {
   const R = react();
   const { View, Text, Image } = rn();
   const [open, setOpen] = R.useState(false);
+  // True from opening until the sheet has fully slid away, so the button never shows on top of it.
+  const [sheetUp, setSheetUp] = R.useState(false);
   const [mode, setMode] = R.useState("menu" as "menu" | "report");
 
   // How many Bloom items are in Discord's profile bar right now. While there's one, the floating
@@ -27,6 +29,7 @@ export function BloomLayer() {
     report.layers += 1;
     const offOpen = on("open", (m: "menu" | "report") => {
       setMode(m ?? "menu");
+      setSheetUp(true);
       setOpen(true);
     });
     const offBar = on("bar-item", (delta: number) => setBarItems((n: number) => Math.max(0, n + delta)));
@@ -59,13 +62,14 @@ export function BloomLayer() {
       report.lastAction = "tap";
       report.taps += 1;
       setMode("menu");
+      setSheetUp(true);
       setOpen(true);
     }
   };
 
   return (
     <View pointerEvents="box-none" style={{ position: "absolute", left: 0, top: 0, right: 0, bottom: 0 }}>
-      {open || barItems > 0 ? null : (
+      {open || sheetUp || barItems > 0 ? null : (
       <View
         accessible
         accessibilityRole="button"
@@ -94,7 +98,7 @@ export function BloomLayer() {
       </View>
       )}
       <Safe name="sheet" resetKey={report.taps}>
-        <Sheet visible={open} mode={mode} onClose={() => setOpen(false)} />
+        <Sheet visible={open} mode={mode} onClose={() => setOpen(false)} onGone={() => setSheetUp(false)} />
       </Safe>
     </View>
   );

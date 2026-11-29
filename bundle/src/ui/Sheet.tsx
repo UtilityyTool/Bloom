@@ -10,7 +10,7 @@ import { C } from "../theme";
 import { Spinner } from "./Spinner";
 import { Switch } from "./Switch";
 import { Safe } from "./Safe";
-import { easeOut, emphasizedIn, emphasizedOut, useTween } from "./tween";
+import { discordIn, discordOut, useTween } from "./tween";
 
 const ICONS = {
   speed: "Speed",
@@ -18,7 +18,7 @@ const ICONS = {
   settings: "Settings",
 };
 
-export function Sheet(props: { visible: boolean; mode: "menu" | "report"; onClose: () => void }) {
+export function Sheet(props: { visible: boolean; mode: "menu" | "report"; onClose: () => void; onGone?: () => void }) {
   const R = react();
   const { Modal, View, BackHandler } = rn();
   const height = screenHeight(rn().Dimensions);
@@ -35,15 +35,18 @@ export function Sheet(props: { visible: boolean; mode: "menu" | "report"; onClos
     }
     if (!mounted) return;
     // Slide down and fade, then unmount.
-    scrim.to(0, 200, emphasizedOut);
-    panel.to(height, 250, emphasizedOut, () => setMounted(false));
+    scrim.to(0, 240, discordOut);
+    panel.to(height, 260, discordOut, () => {
+      setMounted(false);
+      props.onGone?.();
+    });
   }, [props.visible]);
 
   R.useEffect(() => {
     if (!mounted || !props.visible) return;
-    // Slide up the way Material 3 bottom sheets do: quick start, gentle settle, no bounce.
-    scrim.to(1, 250, easeOut);
-    panel.to(0, 400, emphasizedIn);
+    // Slide up exactly like Discord's own pages: steady, then easing into place (~310 ms).
+    scrim.to(1, 310, discordIn);
+    panel.to(0, 310, discordIn);
   }, [mounted, props.visible]);
 
   // The phone's back button closes the sheet.
