@@ -14,6 +14,8 @@
 import { emit } from "./bus";
 import { onModuleLoaded } from "./metro";
 import { BUD } from "./assets";
+import { UpdateBadge } from "./ui/UpdateBadge";
+import { useUpdate } from "./ui/useUpdate";
 import { copyText, showToast } from "./native";
 import { react, rn } from "./react";
 import { note, report, reportText } from "./report";
@@ -283,9 +285,16 @@ function describePath(node: any, up: (x: any) => any, max: number): string {
 const PREFERRED = ["Shop", "Settings", "Nitro", "Quests"];
 
 function BudIcon(props: any): any {
-  const { Image } = rn();
+  const R = react();
+  const { Image, View } = rn();
   const size = (props && typeof props.size === "number" && props.size) || barLook.icon;
-  return react().createElement(Image, { source: { uri: BUD.uri }, style: { width: size, height: size } });
+  const { available } = useUpdate();
+  return R.createElement(
+    View,
+    { style: { width: size, height: size } },
+    R.createElement(Image, { source: { uri: BUD.uri }, style: { width: size, height: size } }),
+    available ? R.createElement(UpdateBadge, { size: Math.round(size * 0.5) }) : null,
+  );
 }
 
 function labelOf(el: any): string | null {

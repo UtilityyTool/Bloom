@@ -9,6 +9,9 @@ import { findExports } from "../metro";
 import { takeBack } from "../back";
 import { C } from "../theme";
 import { Speed } from "./Speed";
+import { Spinner } from "./Spinner";
+import { useUpdate } from "./useUpdate";
+import { checkForUpdate, updateNow, updates } from "../update";
 import { standard, useTween } from "./tween";
 import { Safe } from "./Safe";
 import { sheetGesture } from "./gesture";
@@ -240,6 +243,7 @@ function Menu() {
 
   R.useEffect(() => {
     const t = setInterval(() => setMem(jsHeapMB()), 2000);
+    checkForUpdate(); // at most every ten minutes
     try {
       const hi = (globalThis as any).HermesInternal;
       if (hi && !report.hermesCalls) report.hermesCalls = Object.keys(hi).join(", ");
@@ -303,6 +307,10 @@ function Home(props: { mem: number | null; query: string; setQuery: (q: string) 
       </View>
       </Safe>
 
+      <Safe name="update card">
+        <UpdateCard />
+      </Safe>
+
       <Safe name="search">
       {TextInput ? (
       <View style={{ flexDirection: "row", alignItems: "center", height: 48, borderRadius: 24, backgroundColor: C.containerHigh, paddingHorizontal: 16 }}>
@@ -348,6 +356,14 @@ function Home(props: { mem: number | null; query: string; setQuery: (q: string) 
         { label: ICONS.speed, onPress: props.onSpeed, value: mem ? `${mem} MB` : "" },
         { label: ICONS.store, onPress: store, value: "" },
         { label: ICONS.settings, onPress: () => showToast("Settings comes in a later test build."), value: "" },
+        {
+          label: "Bloom updates",
+          onPress: () => {
+            checkForUpdate(true);
+            showToast(updates.available ? `Bloom ${updates.available} is ready to install.` : "Checking for a newer Bloom…");
+          },
+          value: updates.available ? "Update ready" : `Version ${updates.current}`,
+        },
         // Temporary, for testing: copies the Bloom report in one tap.
         {
           label: "Copy report (test)",
@@ -370,6 +386,32 @@ function Home(props: { mem: number | null; query: string; setQuery: (q: string) 
         </Pressable>
       ))}
       </Safe>
+    </View>
+  );
+}
+
+/** Shown at the top of the menu while an update is waiting. */
+function UpdateCard() {
+  const { View, Text, Pressable } = rn();
+  const { available, updating } = useUpdate();
+  if (!available) return null;
+  return (
+    <View style={{ flexDirection: "row", alignItems: "center", backgroundColor: C.primaryContainer, borderRadius: 20, paddingVertical: 12, paddingLeft: 16, paddingRight: 8, marginBottom: 12 }}>
+      <View style={{ flex: 1 }}>
+        <Text style={{ color: C.onPrimaryContainer, fontSize: 15, fontWeight: "700" }}>Bloom {available} is ready</Text>
+        <Text style={{ color: C.onPrimaryContainer, fontSize: 13, opacity: 0.85, marginTop: 2 }}>
+          {updating ? "Updating… Discord reloads in a moment." : "Discord reloads for a moment to finish."}
+        </Text>
+      </View>
+      {updating ? (
+        <View style={{ width: 24, height: 24, marginRight: 12 }}>
+          <Spinner />
+        </View>
+      ) : (
+        <Pressable onPress={updateNow} accessibilityRole="button" style={{ height: 36, paddingHorizontal: 16, borderRadius: 18, backgroundColor: C.primary, justifyContent: "center" }}>
+          <Text style={{ color: C.onPrimary, fontSize: 14, fontWeight: "700" }}>Update</Text>
+        </Pressable>
+      )}
     </View>
   );
 }

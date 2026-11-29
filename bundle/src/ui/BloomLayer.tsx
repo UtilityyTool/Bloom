@@ -7,11 +7,14 @@ import { report, reportText } from "../report";
 import { C } from "../theme";
 import { Safe } from "./Safe";
 import { Sheet } from "./Sheet";
+import { UpdateDialog } from "./UpdateDialog";
 import { on } from "../bus";
 import { barFound, findBarNow } from "../bar";
 
 // Bloom is added to every screen layer Discord draws. Some of those layers are never visible,
 // so every copy shows its button: only the visible one can actually be seen.
+let layerCount = 0;
+
 export function BloomLayer() {
   const R = react();
   const { View, Text, Image } = rn();
@@ -25,6 +28,10 @@ export function BloomLayer() {
   const [barItems, setBarItems] = R.useState(0);
   // Once Bloom has shown up in the profile bar, the floating button isn't needed anywhere.
   const [barSeen, setBarSeen] = R.useState(false);
+
+  // Which copy of the layer this is (Discord can draw more than one).
+  const layerIndex = R.useRef(-1);
+  if (layerIndex.current < 0) layerIndex.current = layerCount++;
 
   R.useEffect(() => {
     report.uiMounted = true;
@@ -105,6 +112,12 @@ export function BloomLayer() {
       <Safe name="sheet" resetKey={report.taps}>
         <Sheet visible={open} mode={mode} onClose={() => setOpen(false)} onGone={() => setSheetUp(false)} />
       </Safe>
+      {/* Only the first layer shows the update pop-up, so it never appears twice. */}
+      {layerIndex.current === 0 ? (
+        <Safe name="update dialog">
+          <UpdateDialog />
+        </Safe>
+      ) : null}
     </View>
   );
 }

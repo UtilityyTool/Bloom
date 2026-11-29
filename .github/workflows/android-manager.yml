@@ -100,8 +100,12 @@ jobs:
           SIZE=$(stat -c %s bloom-manager.apk)
           printf '{"versionCode": %s, "versionName": "%s", "size": %s}\n' "$GITHUB_RUN_NUMBER" "$NAME" "$SIZE" > manager.json
           cat manager.json
+          # bundle.json tells Bloom inside Discord which version is newest (for its update pop-up).
+          BVER=$(node -p "require('./bundle/package.json').version")
+          printf '{"version": "%s"}\n' "$BVER" > bundle.json
+          cat bundle.json
           gh release delete test-build --yes --cleanup-tag || true
-          gh release create test-build bloom-manager.apk bloom-loader.apk bloom.js manager.json \
+          gh release create test-build bloom-manager.apk bloom-loader.apk bloom.js manager.json bundle.json \
             --prerelease \
             --target "$GITHUB_SHA" \
             --title "Test build #${GITHUB_RUN_NUMBER}" \

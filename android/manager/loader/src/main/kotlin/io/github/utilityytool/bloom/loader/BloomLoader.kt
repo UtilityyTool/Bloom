@@ -34,9 +34,9 @@ class BloomLoader : IXposedHookZygoteInit, IXposedHookLoadPackage {
         log("Discord is starting (${lpparam.processName})")
 
         val bloomDir = File(lpparam.appInfo.dataDir, "cache/bloom")
-        // Test builds: fetch the newest bundle in the background for the next launch, so a bundle fix
-        // only needs Discord restarted, not re-patched. Runs even in safe mode, so a fix can get in.
-        RemoteBundle(bloomDir).refreshInBackground()
+        // Updates are now the user's choice: Bloom (in Discord) shows "Bloom has an update", and
+        // "Update now" sends the loader a command (see listenForCommands). Nothing downloads silently.
+        listenForCommands(lpparam.classLoader, bloomDir)
 
         // Safe mode: if Discord keeps crashing with Bloom, stay out of the way this time.
         val health = Health(bloomDir, Health.LOADER_VERSION + ":" + RemoteBundle(bloomDir).fingerprint())
@@ -118,15 +118,16 @@ class BloomLoader : IXposedHookZygoteInit, IXposedHookLoadPackage {
             return
         }
         val runFile = findRunFile(delegate.javaClass)
+        val script = withEnvironment(bundle) ?: bundle
         if (runFile == null) {
             log("Found the script runner but not loadScriptFromFile on ${delegate.javaClass.name}")
             return
         }
         // Our call goes through the same hook, but `started` already holds this engine, so it passes straight through.
         if (runFile.parameterTypes.size == 3) {
-            runFile.invoke(delegate, bundle.absolutePath, bundle.absolutePath, true)
+            runFile.invoke(delegate, script.absolutePath, script.absolutePath, true)
         } else {
-            runFile.invoke(delegate, bundle.absolutePath, bundle.absolutePath)
+            runFile.invoke(delegate, script.absolutePath, script.absolutePath)
         }
         injectedOnce = true
         currentApplication()?.let { Health(File(it.cacheDir, "bloom"), "").recordCrashes() }
@@ -154,22 +155,116 @@ class BloomLoader : IXposedHookZygoteInit, IXposedHookLoadPackage {
     }
 
     /**
-     * The bundle file to run: the newest downloaded one if there is a valid one, otherwise bloom.js
-     * copied out of the loader APK into Discord's cache (React Native runs bundles from files).
+     * The bundle file to run: whichever is newer of the one built into the loader and the one
+     * downloaded by "Update now", so repairing with a newer Bloom Manager also brings a newer Bloom.
      */
     private fun prepareBundle(): File? {
         val app = currentApplication() ?: return null
-        RemoteBundle(File(app.cacheDir, "bloom")).usable()?.let {
-            log("Using the downloaded bundle (${it.length()} bytes)")
-            return it
+        val dir = File(app.cacheDir, "bloom")
+        val out = File(dir, "bloom.js")
+        val bytes = readBundleFromModule()
+        if (bytes != null) {
+            out.parentFile?.mkdirs()
+            if (!out.exists() || out.length() != bytes.size.toLong() || !out.readBytes().contentEquals(bytes)) out.writeBytes(bytes)
         }
-        val out = File(app.cacheDir, "bloom/bloom.js")
-        val bytes = readBundleFromModule() ?: return if (out.exists()) out else null
-        out.parentFile?.mkdirs()
-        if (!out.exists() || out.length() != bytes.size.toLong() || !out.readBytes().contentEquals(bytes)) {
-            out.writeBytes(bytes)
+        val remote = RemoteBundle(dir).usable()
+        val builtIn = if (out.exists()) out else null
+        val pick = when {
+            remote == null -> builtIn
+            builtIn == null -> remote
+            newer(versionOf(remote), versionOf(builtIn)) -> remote
+            else -> builtIn
         }
-        return out
+        log("Bundle: ${pick?.name} (built-in ${builtIn?.let { versionOf(it) }}, downloaded ${remote?.let { versionOf(it) }})")
+        bundleSource = if (pick == remote) "downloaded" else "built-in"
+        return pick
+    }
+
+    /**
+     * Writes run.js: a first line telling Bloom what this loader can do (globalThis.__bloomEnv),
+     * then the bundle itself. Returns null (and the plain bundle is run) if writing fails.
+     */
+    private fun withEnvironment(bundle: File): File? = try {
+        val env = "globalThis.__bloomEnv={loader:\"${Health.LOADER_VERSION}\",commands:[\"update\",\"reload\"],bundle:\"$bundleSource\"};"
+        val run = File(bundle.parentFile, "run.js")
+        run.outputStream().use { o ->
+            o.write("${RemoteBundle.MARKER}\n$env\n".toByteArray())
+            bundle.inputStream().use { it.copyTo(o) }
+        }
+        run
+    } catch (t: Throwable) {
+        log("Couldn't add the environment line", t)
+        null
+    }
+
+    // ---- Commands from Bloom (inside Discord) ----
+    //
+    // Bloom's JavaScript can't reach the loader directly, so it sends a short message through
+    // Android's toast feature, starting with an invisible \u0001 and "bloom:". The loader catches
+    // those messages (they are never shown) and acts on them:
+    //   bloom:update  download the newest Bloom, then reload Discord's screens with it
+    //   bloom:reload  reload Discord's screens
+    // Every other toast passes through untouched.
+
+    private fun listenForCommands(loader: ClassLoader, dir: File) {
+        try {
+            val toast = Class.forName("com.facebook.react.modules.toast.ToastModule", false, loader)
+            val hook = object : XC_MethodHook() {
+                override fun beforeHookedMethod(param: MethodHookParam) {
+                    val text = param.args.firstOrNull() as? String ?: return
+                    if (!text.startsWith(COMMAND_PREFIX)) return
+                    param.result = null // never shown
+                    handleCommand(text.removePrefix(COMMAND_PREFIX), dir)
+                }
+            }
+            var n = 0
+            for (m in toast.declaredMethods) {
+                if (m.name.startsWith("show") && m.parameterTypes.firstOrNull() == String::class.java) {
+                    XposedBridge.hookMethod(m, hook)
+                    n++
+                }
+            }
+            log("Listening for Bloom commands ($n)")
+        } catch (t: Throwable) {
+            log("Couldn't listen for Bloom commands", t)
+        }
+    }
+
+    private fun handleCommand(cmd: String, dir: File) {
+        log("Command: $cmd")
+        when (cmd) {
+            "update" -> Thread({
+                val ok = RemoteBundle(dir).downloadNow()
+                Handler(Looper.getMainLooper()).post {
+                    if (ok) reloadDiscord("Bloom updated")
+                    else toastLater("Bloom couldn't download the update. Check your internet and try again.", long = true, delay = 0)
+                }
+            }, "bloom-update").apply { isDaemon = true }.start()
+            "reload" -> Handler(Looper.getMainLooper()).post { reloadDiscord("Bloom reload") }
+        }
+    }
+
+    /**
+     * Reloads Discord's screens (its JavaScript) without closing the app, so the new Bloom runs.
+     * Falls back to asking the user to reopen Discord.
+     */
+    private fun reloadDiscord(reason: String) {
+        val app = currentApplication()
+        val done = app != null && (
+            runCatching {
+                val host = app.javaClass.getMethod("getReactHost").invoke(app) ?: error("no host")
+                host.javaClass.getMethod("reload", String::class.java).invoke(host, reason)
+                true
+            }.getOrElse { false } ||
+                runCatching {
+                    val rnHost = app.javaClass.getMethod("getReactNativeHost").invoke(app) ?: error("no host")
+                    val manager = rnHost.javaClass.getMethod("getReactInstanceManager").invoke(rnHost) ?: error("no manager")
+                    manager.javaClass.getMethod("recreateReactContextInBackground").invoke(manager)
+                    true
+                }.getOrElse { false }
+            )
+        if (done) toastLater("Bloom updated", delay = 300)
+        else toastLater("Bloom updated. Close and reopen Discord to finish.", long = true, delay = 0)
     }
 
     private fun readBundleFromModule(): ByteArray? {
@@ -248,6 +343,30 @@ class BloomLoader : IXposedHookZygoteInit, IXposedHookLoadPackage {
 
         @Volatile
         private var lastReport = ""
+
+        @Volatile
+        private var bundleSource = "built-in"
+
+        private const val COMMAND_PREFIX = "\u0001bloom:"
+
+        /** The VERSION = "x.y.z" line inside a bundle file. */
+        fun versionOf(f: File): String = try {
+            val head = f.readText()
+            Regex("VERSION = \"([0-9.]+)\"").find(head)?.groupValues?.get(1) ?: "0"
+        } catch (_: Throwable) {
+            "0"
+        }
+
+        fun newer(a: String, b: String): Boolean {
+            val pa = a.split(".").map { it.toIntOrNull() ?: 0 }
+            val pb = b.split(".").map { it.toIntOrNull() ?: 0 }
+            for (i in 0 until maxOf(pa.size, pb.size)) {
+                val x = pa.getOrElse(i) { 0 }
+                val y = pb.getOrElse(i) { 0 }
+                if (x != y) return x > y
+            }
+            return false
+        }
 
         private val started: MutableSet<Any> = Collections.newSetFromMap(WeakHashMap())
 
@@ -332,7 +451,7 @@ private class Health(private val dir: File, private val buildId: String) {
     }
 
     companion object {
-        const val LOADER_VERSION = "0.3.0"
+        const val LOADER_VERSION = "0.4.0"
         const val MAX_STRIKES = 3
     }
 }
@@ -362,32 +481,33 @@ private class RemoteBundle(private val dir: File) {
         "embedded"
     }
 
-    fun refreshInBackground() {
-        Thread({
-            try {
-                dir.mkdirs()
-                val conn = java.net.URL(URL).openConnection() as java.net.HttpURLConnection
-                conn.connectTimeout = 8000
-                conn.readTimeout = 8000
-                conn.instanceFollowRedirects = true
-                conn.setRequestProperty("Cache-Control", "no-cache")
-                if (conn.responseCode == 200) {
-                    val bytes = conn.inputStream.use { it.readBytes() }
-                    if (bytes.size in 64..MAX_BYTES && startsWithMarker(bytes)) {
-                        val old = if (file.exists()) file.readBytes() else null
-                        if (old == null || !old.contentEquals(bytes)) {
-                            val tmp = File(dir, "remote.js.tmp")
-                            tmp.writeBytes(bytes)
-                            tmp.renameTo(file)
-                            android.util.Log.i("Bloom", "Downloaded a newer bundle (${bytes.size} bytes) for next launch")
-                        }
-                    }
+    /** Downloads the newest bundle right now. Returns true if a valid one was saved. Blocking. */
+    fun downloadNow(): Boolean = try {
+        dir.mkdirs()
+        val conn = java.net.URL(URL).openConnection() as java.net.HttpURLConnection
+        conn.connectTimeout = 10_000
+        conn.readTimeout = 20_000
+        conn.instanceFollowRedirects = true
+        conn.setRequestProperty("Cache-Control", "no-cache")
+        try {
+            if (conn.responseCode != 200) {
+                false
+            } else {
+                val bytes = conn.inputStream.use { it.readBytes() }
+                if (bytes.size in 64..MAX_BYTES && startsWithMarker(bytes)) {
+                    val tmp = File(dir, "remote.js.tmp")
+                    tmp.writeBytes(bytes)
+                    tmp.renameTo(file)
+                } else {
+                    false
                 }
-                conn.disconnect()
-            } catch (t: Throwable) {
-                android.util.Log.i("Bloom", "Couldn't check for a newer bundle: ${t.message}")
             }
-        }, "bloom-bundle-update").apply { isDaemon = true }.start()
+        } finally {
+            conn.disconnect()
+        }
+    } catch (t: Throwable) {
+        android.util.Log.i("Bloom", "Couldn't download the update: ${t.message}")
+        false
     }
 
     private fun startsWithMarker(bytes: ByteArray): Boolean {

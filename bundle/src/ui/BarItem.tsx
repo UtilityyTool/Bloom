@@ -8,6 +8,8 @@ import { report, reportText } from "../report";
 import { barLook } from "../bar";
 import { Safe } from "./Safe";
 import { standard, useTween } from "./tween";
+import { UpdateBadge } from "./UpdateBadge";
+import { useUpdate } from "./useUpdate";
 
 export function BarItem() {
   const R = react();
@@ -17,6 +19,7 @@ export function BarItem() {
   // Press-down: shrink a little while held, spring back on release.
   const press = useTween(1, (v: number) => ({ transform: [{ scale: v }], opacity: 0.6 + 0.4 * ((v - 0.9) / 0.1) }));
   useCounted();
+  const upd = useUpdate();
 
   return (
     <View
@@ -47,7 +50,10 @@ export function BarItem() {
       style={barLook.item ?? { flex: 1, alignItems: "center", justifyContent: "center", paddingVertical: 6 }}
     >
       <View ref={press.ref} style={[{ alignItems: "center" }, press.style]}>
-      <Image source={{ uri: BUD.uri }} style={{ width: barLook.icon, height: barLook.icon, marginBottom: 4 }} />
+      <View style={{ width: barLook.icon, height: barLook.icon, marginBottom: 4 }}>
+        <Image source={{ uri: BUD.uri }} style={{ width: barLook.icon, height: barLook.icon }} />
+        {upd.available ? <UpdateBadge size={Math.round(barLook.icon * 0.5)} /> : null}
+      </View>
       <Text numberOfLines={1} style={barLook.label ?? { color: "#FFFFFF", fontSize: 14, fontWeight: "600" }}>
         Bloom
       </Text>
