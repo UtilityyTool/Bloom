@@ -252,7 +252,7 @@ private fun ColumnScope.Failed(p: Phase.Failed, onRetry: () -> Unit, onDone: () 
             val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
             cm.setPrimaryClip(ClipData.newPlainText("Bloom install details", "Bloom Manager install failed\n${problem.what}\n${p.message}\n\n${p.details}"))
             Toast.makeText(context, "Details copied.", Toast.LENGTH_SHORT).show()
-        }) { Text("Copy details") }
+        }, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 0.dp)) { Text("Copy details", fontSize = 15.sp) }
     }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         BigButton("Try again", onClick = onRetry)
