@@ -45,24 +45,44 @@ class BloomLoader : IXposedHookZygoteInit, IXposedHookLoadPackage {
         }
 
         var hooked = 0
+        val report = StringBuilder()
         for (className in SCRIPT_RUNNERS) {
+            val short = className.substringAfterLast('.')
             val runner = try {
                 Class.forName(className, false, lpparam.classLoader)
             } catch (_: Throwable) {
+                report.append("$short: missing. ")
                 continue
             }
+            var here = 0
             for (method in runner.declaredMethods) {
-                if (method.name == "loadScriptFromFile" || method.name == "loadScriptFromAssets") {
-                    XposedBridge.hookMethod(method, hook)
-                    hooked++
+                if (RUN_METHOD.matches(method.name)) {
+                    try {
+                        XposedBridge.hookMethod(method, hook)
+                        here++
+                    } catch (t: Throwable) {
+                        log("Couldn't watch $short.${method.name}", t)
+                    }
                 }
             }
-            log("Watching $className")
+            hooked += here
+            if (here > 0) {
+                report.append("$short: watching $here. ")
+            } else {
+                val names = runner.declaredMethods.map { it.name }.filter { it.contains("load", ignoreCase = true) }.distinct().take(6)
+                report.append("$short: found, no match ${names}. ")
+            }
         }
+        lastReport = report.toString().trim()
+        log(lastReport)
 
         if (hooked == 0) {
-            log("Didn't find Discord's script runner. This Discord version needs a Bloom update.")
-            toastLater("Bloom couldn't start on this Discord version")
+            toastLater("Bloom couldn't start on this Discord version. $lastReport", long = true)
+        } else {
+            // If Discord never runs its script through what we watch, say so instead of failing silently.
+            Handler(Looper.getMainLooper()).postDelayed({
+                if (!injectedOnce) toastLater("Bloom waited, but Discord's script never passed by. $lastReport", long = true, delay = 0)
+            }, 20_000)
         }
     }
 
@@ -74,7 +94,7 @@ class BloomLoader : IXposedHookZygoteInit, IXposedHookLoadPackage {
         val bundle = prepareBundle()
         if (bundle == null) {
             log("Bloom's bundle is missing from the loader")
-            toastLater("Bloom is missing its files. Reinstall Bloom.")
+            toastLater("Bloom is missing its files. Reinstall Bloom.", long = true)
             return
         }
         val runFile = findRunFile(delegate.javaClass)
@@ -83,20 +103,26 @@ class BloomLoader : IXposedHookZygoteInit, IXposedHookLoadPackage {
             return
         }
         // Our call goes through the same hook, but `started` already holds this engine, so it passes straight through.
-        runFile.invoke(delegate, bundle.absolutePath, bundle.absolutePath, true)
+        if (runFile.parameterTypes.size == 3) {
+            runFile.invoke(delegate, bundle.absolutePath, bundle.absolutePath, true)
+        } else {
+            runFile.invoke(delegate, bundle.absolutePath, bundle.absolutePath)
+        }
+        injectedOnce = true
         log("Bloom bundle started (${bundle.length()} bytes)")
         toastLater("Bloom loaded")
     }
 
+    /** Finds the "run a script file" method: loadScriptFromFile (old setup) or loadJSBundleFromFile (new setup). */
     private fun findRunFile(start: Class<*>): Method? {
         var cls: Class<*>? = start
         while (cls != null) {
             for (m in cls.declaredMethods) {
                 val p = m.parameterTypes
-                if (m.name == "loadScriptFromFile" && p.size == 3 &&
-                    p[0] == String::class.java && p[1] == String::class.java &&
-                    (p[2] == java.lang.Boolean.TYPE || p[2] == java.lang.Boolean::class.java)
-                ) {
+                val nameOk = m.name == "loadScriptFromFile" || m.name == "loadJSBundleFromFile"
+                val firstTwo = p.size >= 2 && p[0] == String::class.java && p[1] == String::class.java
+                val shape = p.size == 2 || (p.size == 3 && (p[2] == java.lang.Boolean.TYPE || p[2] == java.lang.Boolean::class.java))
+                if (nameOk && firstTwo && shape) {
                     m.isAccessible = true
                     return m
                 }
@@ -145,14 +171,14 @@ class BloomLoader : IXposedHookZygoteInit, IXposedHookLoadPackage {
         null
     }
 
-    private fun toastLater(text: String) {
+    private fun toastLater(text: String, long: Boolean = false, delay: Long = 1500) {
         Handler(Looper.getMainLooper()).postDelayed({
             val app = currentApplication() ?: return@postDelayed
             try {
-                Toast.makeText(app, text, Toast.LENGTH_SHORT).show()
+                Toast.makeText(app, text, if (long) Toast.LENGTH_LONG else Toast.LENGTH_SHORT).show()
             } catch (_: Throwable) {
             }
-        }, 1500)
+        }, delay)
     }
 
     companion object {
@@ -160,14 +186,26 @@ class BloomLoader : IXposedHookZygoteInit, IXposedHookLoadPackage {
         private const val BUNDLE_ENTRY = "assets/bloom.js"
         private const val TAG = "Bloom"
 
-        /** React Native classes that run a JavaScript bundle. Old setup first, new ("bridgeless") setup second. */
+        /**
+         * React Native classes that run a JavaScript bundle. Old setup first, new ("bridgeless") setup second.
+         * Their names can't be scrambled: React Native's C++ side looks them up by name.
+         */
         private val SCRIPT_RUNNERS = listOf(
             "com.facebook.react.bridge.CatalystInstanceImpl",
             "com.facebook.react.runtime.ReactInstance",
         )
 
+        /** Old setup: loadScriptFromFile/Assets. New setup: loadJSBundleFromFile/Assets. */
+        private val RUN_METHOD = Regex("load(Script|JSBundle)From(File|Assets)")
+
         @Volatile
         private var modulePath: String? = null
+
+        @Volatile
+        private var injectedOnce = false
+
+        @Volatile
+        private var lastReport = ""
 
         private val started: MutableSet<Any> = Collections.newSetFromMap(WeakHashMap())
 
