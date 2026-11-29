@@ -8,20 +8,19 @@
 
 import { onDiscordStarted, watchMetro } from "./metro";
 import { listenForRenderer, onCommit } from "./renderer";
-import { onScreenUpdate, setBarItem, startBarProbe, watchJsx } from "./bar";
+import { findBarNow, onScreenUpdate, setBarItem, watchJsx } from "./bar";
 import { barItemElement } from "./ui/BarItem";
-import { motion } from "./motion";
 import { copyText, showToast } from "./native";
 import { checkReanimated, react, rn } from "./react";
 import { report, reportText } from "./report";
 import { setBloomLayer, wrapDiscordRoot } from "./root";
 import { BloomLayer } from "./ui/BloomLayer";
 
-export const VERSION = "0.4.0";
+export const VERSION = "0.4.1";
 
 declare const globalThis: Record<string, any>;
 
-globalThis.bloom = { version: VERSION, loadedAt: Date.now(), report };
+globalThis.bloom = { version: VERSION, loadedAt: Date.now(), report, findBarNow };
 
 listenForRenderer();
 onCommit(onScreenUpdate);
@@ -33,11 +32,7 @@ wrapDiscordRoot();
 
 onDiscordStarted(() => {
   report.started = true;
-  startBarProbe();
-  setTimeout(() => {
-    checkReanimated();
-    motion();
-  }, 3000);
+  setTimeout(checkReanimated, 3000);
   // If Bloom's button didn't appear, say why in one line instead of failing silently.
   setTimeout(() => {
     // Test builds: always say what happened. Only when something went wrong, copy the full

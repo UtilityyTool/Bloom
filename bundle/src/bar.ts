@@ -1,10 +1,10 @@
 // Putting a Bloom item into the profile's bottom bar (Quests · Shop · Nitro · Settings).
 //
 // Discord's code is minified, so Bloom can't look the bar up by name. Instead:
-//  1. Find it once by its labels. React's renderer tells Bloom after each screen update (through
-//     the developer-tools slot, see renderer.ts). For the first few minutes, at most every two
-//     seconds, Bloom looks through what's on screen for the bar's labels and remembers the view
-//     that holds them, recognised by its style object.
+//  1. Find it by its labels, on request: with the profile screen open, hold the Bloom button.
+//     Bloom looks through what's on screen (the latest screen update React's renderer reported,
+//     see renderer.ts) for the bar's labels and remembers the view that holds them, recognised by
+//     its style object. Searching only on request keeps Discord from stuttering.
 //  2. Add the item. Discord builds its screens with React's JSX functions (jsx/jsxs). Bloom wraps
 //     those, and when Discord builds a view with the bar's style, adds the Bloom item as its last
 //     child. Every other call passes straight through after a single comparison.
@@ -18,42 +18,38 @@ import { note, report } from "./report";
 declare const globalThis: Record<string, any>;
 
 const LABELS = ["Quests", "Shop", "Nitro", "Settings"];
-const PROBE_FOR_MS = 4 * 60 * 1000;
-const PROBE_EVERY_MS = 2000;
-const MAX_NODES = 60000;
+const MAX_NODES = 1500000;
 
 // What the probe found.
 let barType: any = null; // the component Discord uses for the bar's container (React Native's View)
 let barStyle: any = null; // a style object that only the bar's container uses
 let makeItem: (() => any) | null = null;
 
-let probeUntil = 0;
-let lastProbe = 0;
+let latestRoot: any = null;
 
 export function setBarItem(factory: () => any): void {
   makeItem = factory;
 }
 
-export function startBarProbe(): void {
-  probeUntil = Date.now() + PROBE_FOR_MS;
-  report.bar = "looking";
+/** Called by the renderer hook after every screen update. Only keeps a reference: no work. */
+export function onScreenUpdate(root: any): void {
+  latestRoot = root;
 }
 
-/** Called by the renderer hook after every screen update; cheap unless a probe is due. */
-export function onScreenUpdate(root: any): void {
-  if (barStyle || !probeUntil) return;
-  const now = Date.now();
-  if (now > probeUntil) {
-    probeUntil = 0;
-    if (report.bar === "looking") report.bar = "not found (open your profile within 4 minutes of starting Discord)";
-    return;
-  }
-  if (now - lastProbe < PROBE_EVERY_MS) return;
-  lastProbe = now;
+export function barFound(): boolean {
+  return barStyle !== null;
+}
+
+/** Looks for the profile bar on the current screen. Returns a short message for a pop-up. */
+export function findBarNow(): string {
+  if (!latestRoot) return "Bloom hasn't seen a screen update yet.";
   try {
-    probe(root?.current);
+    const result = probe(latestRoot.current);
+    if (barStyle) return "Found the profile bar. Switch to another tab and back to see Bloom in it.";
+    return result;
   } catch (e) {
-    note(e, "bar probe");
+    note(e, "bar search");
+    return "Bloom's search for the bar failed.";
   }
 }
 
@@ -61,24 +57,32 @@ export function onScreenUpdate(root: any): void {
 const HOST_COMPONENT = 5;
 const HOST_TEXT = 6;
 
-function probe(top: any): void {
-  if (!top) return;
+function probe(top: any): string {
+  if (!top) return "No screen to search.";
   // 1. Find the label texts.
   const found: Record<string, any> = {};
   const stack = [top];
+  const texts: string[] = [];
   let seen = 0;
   while (stack.length && seen < MAX_NODES) {
     const f = stack.pop();
     seen++;
     if (f.tag === HOST_TEXT) {
       const text = typeof f.memoizedProps === "string" ? f.memoizedProps.trim() : "";
-      if (LABELS.indexOf(text) >= 0 && !found[text]) found[text] = f;
+      const label = LABELS.find((l) => l.toLowerCase() === text.toLowerCase());
+      if (label && !found[label]) found[label] = f;
+      if (text && text.length <= 24 && texts.length < 40 && texts.indexOf(text) < 0) texts.push(text);
     }
     if (f.sibling) stack.push(f.sibling);
     if (f.child) stack.push(f.child);
   }
+  report.barSearched = seen;
+  report.barTexts = texts.slice(-20);
   const labels = Object.keys(found);
-  if (labels.length < 3) return;
+  if (labels.length < 3) {
+    report.bar = `not on this screen (found ${labels.join(", ") || "none"} of the labels)`;
+    return `Couldn't find the profile bar here (saw ${seen} pieces). Open your profile and try again.`;
+  }
 
   // 2. The bar is the closest view whose separate children hold three or more of the labels.
   let node = found[labels[0]].return;
@@ -86,7 +90,10 @@ function probe(top: any): void {
     if (node.tag === HOST_COMPONENT && childrenHolding(node, labels.map((l) => found[l])) >= 3) break;
     node = node.return;
   }
-  if (!node) return;
+  if (!node) {
+    report.bar = "labels found, but not in one bar";
+    return "Found the labels, but not together in one bar.";
+  }
 
   // 3. Remember the component that built it, and a style object to recognise it by.
   const owner = node.return;
@@ -94,15 +101,14 @@ function probe(top: any): void {
   const style = pickStyle(props && props.style);
   if (!style) {
     report.bar = "found, but it has no style to recognise it by";
-    probeUntil = 0;
-    return;
+    return "Found the bar, but Bloom can't recognise it again yet.";
   }
   barType = owner && owner.memoizedProps ? owner.type : null;
   barStyle = style;
-  probeUntil = 0;
   report.bar = `found (${labels.join(", ")})`;
   report.barPath = describePath(node);
   emit("bar-found");
+  return "found";
 }
 
 function childrenHolding(parent: any, targets: any[]): number {

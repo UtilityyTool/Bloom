@@ -1,14 +1,25 @@
 // Material 3 switch, 52 × 32. The thumb grows and slides on the native thread, so it stays smooth
 // even while Discord is busy.
-import { motion } from "../motion";
-import { h, rn } from "../react";
+import { h, react, rn } from "../react";
+import { springOut, useTween } from "./tween";
 import { C } from "../theme";
 
 export function Switch(props: { on: boolean; onToggle: () => void; label: string }) {
+  const R = react();
   const { View } = rn();
-  // The thumb glides with Reanimated's layout transition when available (UI thread); otherwise it jumps.
-  const M = motion();
-  const Thumb = M && M.glide ? M.View : View;
+  // The thumb is a 24px circle that slides (translateX) and grows (scale) between off and on.
+  const thumb = useTween(props.on ? 1 : 0, (v) => ({
+    transform: [{ translateX: 2 + 20 * v }, { scale: 16 / 24 + (8 / 24) * v }],
+  }));
+  const first = R.useRef(true);
+  R.useEffect(() => {
+    if (first.current) {
+      first.current = false;
+      return;
+    }
+    thumb.to(props.on ? 1 : 0, 260, springOut);
+  }, [props.on]);
+
   return (
     <View
       accessible
@@ -28,16 +39,12 @@ export function Switch(props: { on: boolean; onToggle: () => void; label: string
         justifyContent: "center",
       }}
     >
-      <Thumb
-        layout={M && M.glide ? M.glide : undefined}
-        style={{
-          position: "absolute",
-          left: props.on ? 22 : 6,
-          width: props.on ? 24 : 16,
-          height: props.on ? 24 : 16,
-          borderRadius: 12,
-          backgroundColor: props.on ? C.onPrimary : C.outline,
-        }}
+      <View
+        ref={thumb.ref}
+        style={[
+          { position: "absolute", left: 0, width: 24, height: 24, borderRadius: 12, backgroundColor: props.on ? C.onPrimary : C.outline },
+          thumb.style,
+        ]}
       />
     </View>
   );

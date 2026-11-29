@@ -4,13 +4,13 @@ import { BUD, WORDMARK } from "../assets";
 import { jsHeapMB } from "../memory";
 import { showToast } from "../native";
 import { DEFAULT_ON, PLUGINS } from "../plugins";
-import { Frag, h, react, rn } from "../react";
+import { h, react, rn } from "../react";
 import { report } from "../report";
 import { C } from "../theme";
 import { Spinner } from "./Spinner";
 import { Switch } from "./Switch";
 import { Safe } from "./Safe";
-import { motion } from "../motion";
+import { easeIn, easeOut, springOut, useTween } from "./tween";
 
 const ICONS = {
   speed: "Speed",
@@ -21,18 +21,30 @@ const ICONS = {
 export function Sheet(props: { visible: boolean; mode: "menu" | "report"; onClose: () => void }) {
   const R = react();
   const { Modal, View, BackHandler } = rn();
-  const M = motion();
+  const height = screenHeight(rn().Dimensions);
 
-  // Stay mounted briefly after closing so the slide-out can play.
+  // Stay mounted while sliding out.
   const [mounted, setMounted] = R.useState(props.visible);
+  const panel = useTween(height, (y) => ({ transform: [{ translateY: y }] }));
+  const scrim = useTween(0, (o) => ({ opacity: o }));
+
   R.useEffect(() => {
     if (props.visible) {
       setMounted(true);
       return;
     }
-    const t = setTimeout(() => setMounted(false), M ? 260 : 0);
-    return () => clearTimeout(t);
+    if (!mounted) return;
+    // Slide down and fade, then unmount.
+    scrim.to(0, 180, easeIn);
+    panel.to(height, 220, easeIn, () => setMounted(false));
   }, [props.visible]);
+
+  R.useEffect(() => {
+    if (!mounted || !props.visible) return;
+    // Slide up with a small, friendly overshoot (runs once the views exist).
+    scrim.to(1, 200, easeOut);
+    panel.to(0, 340, springOut);
+  }, [mounted, props.visible]);
 
   // The phone's back button closes the sheet.
   R.useEffect(() => {
@@ -53,62 +65,38 @@ export function Sheet(props: { visible: boolean; mode: "menu" | "report"; onClos
   if (!mounted && !props.visible) return null;
   if (props.visible) report.sheetDrawn += 1;
 
-  const panelStyle = {
-    position: "absolute",
-    left: 0,
-    right: 0,
-    bottom: 0,
-    backgroundColor: C.surface,
-    borderTopLeftRadius: 28,
-    borderTopRightRadius: 28,
-    paddingHorizontal: 16,
-    paddingBottom: 28,
-  };
-  const content = (
-    <>
-      <View style={{ alignItems: "center", paddingTop: 14, paddingBottom: 10 }}>
-        <View style={{ width: 32, height: 4, borderRadius: 2, backgroundColor: C.outline }} />
-      </View>
-      <Safe name="sheet content">{props.mode === "report" ? <Report onBack={props.onClose} /> : <Menu />}</Safe>
-    </>
-  );
-  const scrimProps = {
-    accessible: true,
-    accessibilityLabel: "Close Bloom",
-    onStartShouldSetResponder: () => true,
-    onResponderRelease: props.onClose,
-    style: { position: "absolute", left: 0, top: 0, right: 0, bottom: 0, backgroundColor: C.scrim },
-  };
-
-  // Plain versions, used if smooth motion isn't available or fails.
-  const plainScrim = <View {...scrimProps} />;
-  const plainPanel = <View style={panelStyle}>{content}</View>;
-
-  const scrim = props.visible ? (
-    M ? (
-      <Safe name="motion scrim" fallback={plainScrim}>
-        <M.View {...scrimProps} entering={M.fadeIn} exiting={M.fadeOut} />
-      </Safe>
-    ) : (
-      plainScrim
-    )
-  ) : null;
-  const panel = props.visible ? (
-    M ? (
-      <Safe name="motion panel" fallback={plainPanel}>
-        <M.View style={panelStyle} entering={M.sheetIn} exiting={M.sheetOut}>
-          {content}
-        </M.View>
-      </Safe>
-    ) : (
-      plainPanel
-    )
-  ) : null;
-
   const body = (
     <View pointerEvents={props.visible ? "auto" : "none"} style={{ position: "absolute", left: 0, top: 0, right: 0, bottom: 0 }}>
-      {scrim}
-      {panel}
+      <View
+        ref={scrim.ref}
+        accessible
+        accessibilityLabel="Close Bloom"
+        onStartShouldSetResponder={() => true}
+        onResponderRelease={props.onClose}
+        style={[{ position: "absolute", left: 0, top: 0, right: 0, bottom: 0, backgroundColor: C.scrim }, scrim.style]}
+      />
+      <View
+        ref={panel.ref}
+        style={[
+          {
+            position: "absolute",
+            left: 0,
+            right: 0,
+            bottom: 0,
+            backgroundColor: C.surface,
+            borderTopLeftRadius: 28,
+            borderTopRightRadius: 28,
+            paddingHorizontal: 16,
+            paddingBottom: 28,
+          },
+          panel.style,
+        ]}
+      >
+        <View style={{ alignItems: "center", paddingTop: 14, paddingBottom: 10 }}>
+          <View style={{ width: 32, height: 4, borderRadius: 2, backgroundColor: C.outline }} />
+        </View>
+        <Safe name="sheet content">{props.mode === "report" ? <Report onBack={props.onClose} /> : <Menu />}</Safe>
+      </View>
     </View>
   );
 

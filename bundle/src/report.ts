@@ -24,6 +24,8 @@ export const report = {
   motion: "",
   bar: "",
   barPath: "",
+  barSearched: 0,
+  barTexts: [] as string[],
   barInjected: 0,
   barItems: 0,
   jsxWrapped: 0,

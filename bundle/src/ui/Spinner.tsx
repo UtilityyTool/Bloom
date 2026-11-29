@@ -1,26 +1,15 @@
 // The small wavy circle from the design, spinning on the native thread.
 import { SPINNER } from "../assets";
-import { motion } from "../motion";
-import { h, rn } from "../react";
-import { Safe } from "./Safe";
-
-const SPIN = {
-  animationName: { from: { transform: [{ rotate: "0deg" }] }, to: { transform: [{ rotate: "360deg" }] } },
-  animationDuration: "1100ms",
-  animationIterationCount: "infinite",
-  animationTimingFunction: "linear",
-};
+import { h, react, rn } from "../react";
+import { useTween } from "./tween";
 
 export function Spinner(props: { size?: number }) {
+  const R = react();
   const { Image } = rn();
-  const M = motion();
   const size = props.size ?? 24;
-  const still = <Image source={{ uri: SPINNER.uri }} accessibilityLabel="Loading" style={{ width: size, height: size }} />;
-  if (!M) return still;
-  // Spins with Reanimated's CSS-style animation where supported; otherwise it simply stays still.
+  const spin = useTween(0, (v) => ({ transform: [{ rotate: `${Math.round(v * 360)}deg` }] }));
+  R.useEffect(() => spin.loop(1100), []);
   return (
-    <Safe name="spinner" fallback={still}>
-      <M.Image source={{ uri: SPINNER.uri }} accessibilityLabel="Loading" style={[{ width: size, height: size }, SPIN]} />
-    </Safe>
+    <Image ref={spin.ref} source={{ uri: SPINNER.uri }} accessibilityLabel="Loading" style={[{ width: size, height: size }, spin.style]} />
   );
 }

@@ -8,6 +8,7 @@ import { C } from "../theme";
 import { Safe } from "./Safe";
 import { Sheet } from "./Sheet";
 import { on } from "../bus";
+import { barFound, findBarNow } from "../bar";
 
 // Bloom is added to every screen layer Discord draws. Some of those layers are never visible,
 // so every copy shows its button: only the visible one can actually be seen.
@@ -44,10 +45,11 @@ export function BloomLayer() {
     held.current = false;
     holdTimer.current = setTimeout(() => {
       held.current = true;
-      // Holding copies the report straight away: it works even if the menu can't open.
+      // Holding looks for the profile bar on this screen (if not found yet) and copies the report.
       report.lastAction = "hold";
+      const result = barFound() ? "" : findBarNow() + " ";
       const copied = copyText(reportText((globalThis as any).bloom?.version ?? "?"));
-      showToast(copied ? "Bloom report copied. Paste it to Claude." : "Bloom couldn't copy the report.");
+      showToast(result + (copied ? "Report copied." : ""));
     }, 600);
     return true;
   };
