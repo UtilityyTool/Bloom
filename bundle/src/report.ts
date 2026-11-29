@@ -25,6 +25,8 @@ export const report = {
   bar: "",
   barPath: "",
   barLook: "",
+  barBorrow: "",
+  barItemProps: "",
   barSearched: 0,
   barRoots: 0,
   barCopies: "",

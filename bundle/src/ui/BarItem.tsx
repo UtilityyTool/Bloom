@@ -7,21 +7,16 @@ import { h, react, rn } from "../react";
 import { report, reportText } from "../report";
 import { barLook } from "../bar";
 import { Safe } from "./Safe";
+import { standard, useTween } from "./tween";
 
 export function BarItem() {
   const R = react();
   const { View, Text, Image } = rn();
   const timer = R.useRef(null as any);
   const held = R.useRef(false);
-
-  R.useEffect(() => {
-    report.barItems += 1;
-    emit("bar-item", 1);
-    return () => {
-      report.barItems -= 1;
-      emit("bar-item", -1);
-    };
-  }, []);
+  // Press-down: shrink a little while held, spring back on release.
+  const press = useTween(1, (v: number) => ({ transform: [{ scale: v }], opacity: 0.6 + 0.4 * ((v - 0.9) / 0.1) }));
+  useCounted();
 
   return (
     <View
@@ -31,6 +26,7 @@ export function BarItem() {
       accessibilityHint="Opens the Bloom menu"
       onStartShouldSetResponder={() => {
         held.current = false;
+        press.to(0.9, 90, standard);
         timer.current = setTimeout(() => {
           held.current = true;
           const copied = copyText(reportText((globalThis as any).bloom?.version ?? "?"));
@@ -41,20 +37,48 @@ export function BarItem() {
       onResponderTerminationRequest={() => false}
       onResponderRelease={() => {
         clearTimeout(timer.current);
+        press.to(1, 160, standard);
         if (!held.current) emit("open", "menu");
       }}
-      onResponderTerminate={() => clearTimeout(timer.current)}
+      onResponderTerminate={() => {
+        clearTimeout(timer.current);
+        press.to(1, 160, standard);
+      }}
       style={barLook.item ?? { flex: 1, alignItems: "center", justifyContent: "center", paddingVertical: 6 }}
     >
+      <View ref={press.ref} style={[{ alignItems: "center" }, press.style]}>
       <Image source={{ uri: BUD.uri }} style={{ width: barLook.icon, height: barLook.icon, marginBottom: 4 }} />
       <Text numberOfLines={1} style={barLook.label ?? { color: "#FFFFFF", fontSize: 14, fontWeight: "600" }}>
         Bloom
       </Text>
+      </View>
     </View>
   );
 }
 
-/** The element Bloom adds to the bar, wrapped in its own safety net. */
-export function barItemElement(): any {
-  return h(Safe, { name: "bar item", key: "bloom-bar-item" }, h(BarItem, null));
+/** Counts Bloom items on screen, so the floating button can hide while one is showing. */
+function useCounted(): void {
+  react().useEffect(() => {
+    report.barItems += 1;
+    emit("bar-item", 1);
+    return () => {
+      report.barItems -= 1;
+      emit("bar-item", -1);
+    };
+  }, []);
+}
+
+function Counted(props: { children?: any }): any {
+  useCounted();
+  return props.children;
+}
+
+/**
+ * The element Bloom adds to the bar, wrapped in its own safety net. `clone` is one of Discord's
+ * own bar buttons relabelled as Bloom (see bar.ts); if it fails to draw, Bloom's own item shows.
+ */
+export function barItemElement(clone?: any): any {
+  const own = h(BarItem, null);
+  if (clone) return h(Safe, { name: "bar button", key: "bloom-bar-item", fallback: own }, h(Counted, null, clone));
+  return h(Safe, { name: "bar item", key: "bloom-bar-item" }, own);
 }

@@ -13,7 +13,10 @@
 
 import { emit } from "./bus";
 import { onModuleLoaded } from "./metro";
-import { note, report } from "./report";
+import { BUD } from "./assets";
+import { copyText, showToast } from "./native";
+import { react, rn } from "./react";
+import { note, report, reportText } from "./report";
 
 declare const globalThis: Record<string, any>;
 
@@ -24,7 +27,7 @@ const MAX_NODES = 1500000;
 let barType: any = null; // the component Discord uses for the bar's container (React Native's View)
 let barStyle: any = null; // a style object that only the bar's container uses
 let groupType: any = null; // when the bar's items sit in a context provider: that context
-let makeItem: (() => any) | null = null;
+let makeItem: ((clone?: any) => any) | null = null;
 
 /** How the bar's own items look, copied so the Bloom item matches them. */
 export const barLook: { item: any; label: any; icon: number } = { item: null, label: null, icon: 24 };
@@ -32,7 +35,7 @@ export const barLook: { item: any; label: any; icon: number } = { item: null, la
 // Every screen root React has updated (Discord draws some screens, like your profile, as their own).
 const roots = new Set<any>();
 
-export function setBarItem(factory: () => any): void {
+export function setBarItem(factory: (clone?: any) => any): void {
   makeItem = factory;
 }
 
@@ -265,8 +268,85 @@ function describePath(node: any, up: (x: any) => any, max: number): string {
 
 // ---- Adding the item ----
 
+// ---- Borrowing one of the bar's own buttons ----
+//
+// The nicest Bloom item is one of Discord's own bar buttons (same press-down animation, sizes and
+// feel) with Bloom's label, icon and actions. Bloom takes one of the neighbours (Shop if it can,
+// since it has no red dot), keeps every prop it doesn't understand, and swaps only:
+//  - text props that equal the neighbour's label  → "Bloom"
+//  - press props (onPress / onLongPress)          → open the menu / copy the report
+//  - icon props (name contains "icon")            → Bloom's bud
+//  - badge-like props (badge, dot, count, …)      → off
+// If the neighbour doesn't carry its label as a plain text prop, Bloom can't relabel it, so it
+// uses its own item instead. Either way the choice and the neighbour's prop names go in the report.
+
+const PREFERRED = ["Shop", "Settings", "Nitro", "Quests"];
+
+function BudIcon(props: any): any {
+  const { Image } = rn();
+  const size = (props && typeof props.size === "number" && props.size) || barLook.icon;
+  return react().createElement(Image, { source: { uri: BUD.uri }, style: { width: size, height: size } });
+}
+
+function labelOf(el: any): string | null {
+  const p = el && el.props;
+  if (!p) return null;
+  for (const k in p) if (typeof p[k] === "string" && LABELS.indexOf(p[k]) >= 0) return p[k];
+  return null;
+}
+
+function cloneNeighbour(children: any): any {
+  const list = Array.isArray(children) ? children.flat ? children.flat(3) : children : [children];
+  const els = list.filter((c: any) => c && typeof c === "object" && c.props);
+  if (report.barItemProps === "" && els[0]) report.barItemProps = Object.keys(els[0].props).join(", ");
+  let template: any = null;
+  for (const want of PREFERRED) {
+    template = els.find((e: any) => labelOf(e) === want);
+    if (template) break;
+  }
+  if (!template) {
+    report.barBorrow = "own item (neighbours don't carry their label as text)";
+    return null;
+  }
+  const label = labelOf(template);
+  const p = template.props;
+  const next: any = {};
+  let pressed = false;
+  for (const k in p) {
+    const v = p[k];
+    if (k === "children") continue;
+    if (typeof v === "string" && v === label) next[k] = "Bloom";
+    else if (/^on(Press|Click)$/.test(k)) {
+      next[k] = () => emit("open", "menu");
+      pressed = true;
+    } else if (/^onLongPress$/.test(k)) next[k] = copyReport;
+    else if (/icon/i.test(k)) next[k] = typeof v === "function" || (v && v.$$typeof && !v.props) ? BudIcon : react().createElement(BudIcon, null);
+    else if (/badge|dot|count|unread|notif|new|indicator/i.test(k)) next[k] = typeof v === "number" ? 0 : typeof v === "boolean" ? false : undefined;
+  }
+  if (!pressed) {
+    report.barBorrow = `own item (${label} has no press prop)`;
+    return null;
+  }
+  if (!("onLongPress" in p)) next.onLongPress = copyReport;
+  report.barBorrow = `borrowed ${label}`;
+  return react().cloneElement(template, { ...next, key: "bloom-bar-borrowed" });
+}
+
+function copyReport(): void {
+  const copied = copyText(reportText((globalThis as any).bloom?.version ?? "?"));
+  showToast(copied ? "Bloom report copied. Paste it to Claude." : "Bloom couldn't copy the report.");
+}
+
 function addItem(children: any): any {
-  const item = makeItem ? makeItem() : null;
+  let clone: any = null;
+  if (groupType !== null) {
+    try {
+      clone = cloneNeighbour(children);
+    } catch (e) {
+      note(e, "bar borrow");
+    }
+  }
+  const item = makeItem ? makeItem(clone) : null;
   if (!item) return children;
   if (children == null) return [item];
   return Array.isArray(children) ? children.concat([item]) : [children, item];
