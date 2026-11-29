@@ -25,6 +25,8 @@ export const report = {
   bar: "",
   barPath: "",
   barLook: "",
+  backEvents: 0,
+  backHints: "",
   barBorrow: "",
   barItemProps: "",
   barSearched: 0,

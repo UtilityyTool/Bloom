@@ -6,6 +6,7 @@ import { showToast } from "../native";
 import { DEFAULT_ON, PLUGINS } from "../plugins";
 import { h, react, rn } from "../react";
 import { report } from "../report";
+import { findExports, hasOwn } from "../metro";
 import { C } from "../theme";
 import { Spinner } from "./Spinner";
 import { Switch } from "./Switch";
@@ -140,7 +141,9 @@ export function Sheet(props: { visible: boolean; mode: "menu" | "report"; onClos
   // The phone's back button closes the sheet.
   R.useEffect(() => {
     if (!props.visible || !BackHandler) return;
+    if (!report.backHints) report.backHints = findBackHints();
     const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+      report.backEvents += 1;
       props.onClose();
       return true;
     });
@@ -191,6 +194,9 @@ export function Sheet(props: { visible: boolean; mode: "menu" | "report"; onClos
           panel.style,
         ]}
       >
+        {/* A skirt of the same colour below the panel, so springing or stretching upward never
+            shows the screen underneath. */}
+        <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, top: "100%", height: 800, backgroundColor: C.surface }} />
         <View style={{ alignItems: "center", paddingTop: 14, paddingBottom: 10 }}>
           <View style={{ width: 32, height: 4, borderRadius: 2, backgroundColor: C.outline }} />
         </View>
@@ -377,4 +383,25 @@ function screenHeight(Dimensions: any): number {
     }
   }
   return 1000;
+}
+
+/**
+ * Looks through what Discord has loaded for anything about the back gesture (names only), so the
+ * report shows how Discord's own pages catch the phone's swipe-back. Runs once, when the sheet opens.
+ */
+function findBackHints(): string {
+  const hits: string[] = [];
+  const pattern = /predictive|backgesture|backnavigation|backpress|onback|enableback|backhandler|backcallback/i;
+  findExports((exp: any) => {
+    if (hits.length >= 12 || typeof exp !== "object" || !exp) return false;
+    for (const k of Object.keys(exp).slice(0, 60)) {
+      if (pattern.test(k) && hits.indexOf(k) < 0) {
+        const v = exp[k];
+        const inner = v && typeof v === "object" ? Object.keys(v).slice(0, 6).join("/") : typeof v;
+        hits.push(`${k}:${inner}`);
+      }
+    }
+    return hits.length >= 12;
+  });
+  return hits.join(", ") || "none";
 }
