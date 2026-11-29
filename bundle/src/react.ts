@@ -11,15 +11,25 @@ import { report } from "./report";
 let React: any = null;
 let kit: any = null;
 
+// Only the real React package carries these internals (React 19 name first, older name second).
+const INTERNALS = [
+  "__CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE",
+  "__SECRET_INTERNALS_DO_NOT_USE_OR_YOU_WILL_BE_FIRED",
+];
+
+const looksLikeReact = (e: any) =>
+  typeof e.createElement === "function" &&
+  typeof e.useState === "function" &&
+  typeof e.useEffect === "function" &&
+  typeof e.useRef === "function" &&
+  typeof e.version === "string";
+
 export function react(): any {
   if (React) return React;
-  React = findExports(
-    (e) =>
-      typeof e.createElement === "function" &&
-      typeof e.useState === "function" &&
-      typeof e.useEffect === "function" &&
-      typeof e.useRef === "function",
-  );
+  // Discord's real React: the first one loaded that has React's internals. Drawing with any other
+  // look-alike makes Discord's renderer throw at the very top of the screen.
+  React = findExports((e) => looksLikeReact(e) && INTERNALS.some((k) => hasOwn(e, k)), true);
+  if (React) report.reactVersion = React.version;
   report.react = !!React;
   if (!React) throw new Error("React not found");
   return React;

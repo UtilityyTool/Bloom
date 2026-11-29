@@ -4,6 +4,7 @@
 export const report = {
   modulesSeen: 0,
   react: false,
+  reactVersion: "",
   reactNative: false,
   rootWrapped: false,
   appKey: "",

@@ -31,9 +31,13 @@ export function onDiscordStarted(callback: () => void): void {
   else startCallbacks.push(callback);
 }
 
-/** Finds already-loaded exports that match `test`. Checks the module and its `default` export. */
-export function findExports(test: (exports: any) => boolean): any | null {
-  for (let i = seen.length - 1; i >= 0; i--) {
+/**
+ * Finds already-loaded exports that match `test`. Checks the module and its `default` export.
+ * Newest first by default; `oldestFirst` is for core libraries, which load before anything copies them.
+ */
+export function findExports(test: (exports: any) => boolean, oldestFirst = false): any | null {
+  for (let n = 0; n < seen.length; n++) {
+    const i = oldestFirst ? n : seen.length - 1 - n;
     const exp = seen[i].exports;
     if (exp == null) continue;
     try {

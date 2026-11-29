@@ -46,7 +46,7 @@ Later, Bloom Manager will do all of this with one button.
 
 - You should see **"Bloom loaded"**, then the round Bloom button. Tap it: the menu slides up.
 - Drag the little handle down, tap outside, or press back to close it.
-- If you see **"Bloom 0.2.3: no button (...)"**, screenshot it.
+- If you see **"Bloom 0.2.4: no button (...)"**, screenshot it.
 - If you see **"Bloom couldn't start on this Discord version"**, send a screenshot plus your Discord version (Settings, scroll to the bottom).
 - If you see nothing at all, send a screenshot of LSPatch's **Logs** tab, if it has one, and say which Discord version you have.
 
@@ -54,7 +54,7 @@ Later, Bloom Manager will do all of this with one button.
 
 Bloom has a safe mode. If Discord crashes three launches in a row with Bloom, the next launch opens
 Discord with Bloom switched off and shows a pop-up starting "Bloom turned itself off…" with the
-crash reason. Screenshot that pop-up. Installing a newer test build turns Bloom back on.
+crash reason, and copies the full crash details to your clipboard. Paste them to Claude. Installing a newer test build turns Bloom back on.
 
 ## Going back to normal Discord
 

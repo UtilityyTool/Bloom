@@ -196,7 +196,7 @@ function Report(props: { onBack: () => void }) {
   const { View, Text, Pressable, ScrollView } = rn();
   const rows: Array<[string, string]> = [
     ["Modules seen", String(report.modulesSeen)],
-    ["React found", report.react ? "yes" : "no"],
+    ["React found", report.react ? `yes (${report.reactVersion})` : "no"],
     ["React Native found", report.reactNative ? "yes" : "no"],
     ["Screens", report.appKeys.join(", ") || "none"],
     ["Drawn", report.renderedKeys.join(", ") || "none"],

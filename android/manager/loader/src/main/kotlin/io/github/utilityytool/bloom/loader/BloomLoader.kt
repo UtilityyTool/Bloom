@@ -36,9 +36,13 @@ class BloomLoader : IXposedHookZygoteInit, IXposedHookLoadPackage {
         // Safe mode: if Discord keeps crashing with Bloom, stay out of the way this time.
         val health = Health(File(lpparam.appInfo.dataDir, "cache/bloom"))
         if (!health.beginLaunch()) {
-            val why = health.lastCrashSummary()
-            log("Safe mode: Bloom is off after repeated crashes. Last crash: $why")
-            toastLater("Bloom turned itself off after Discord crashed. $why", long = true, delay = 3000)
+            val details = health.lastCrashDetails()
+            log("Safe mode: Bloom is off after repeated crashes. Last crash: $details")
+            Handler(Looper.getMainLooper()).postDelayed({
+                val copied = copyToClipboard("Bloom ${Health.LOADER_VERSION} crash details:\n$details")
+                val tail = if (copied) "Crash details copied. Paste them to Claude." else details.take(160)
+                toastLater("Bloom turned itself off after Discord crashed. $tail", long = true, delay = 0)
+            }, 3000)
             return
         }
         // If Discord is still running after a while, this launch counts as healthy.
@@ -183,6 +187,19 @@ class BloomLoader : IXposedHookZygoteInit, IXposedHookLoadPackage {
         null
     }
 
+    private fun copyToClipboard(text: String): Boolean = try {
+        val app = currentApplication()
+        val clipboard = app?.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
+        if (clipboard == null) {
+            false
+        } else {
+            clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Bloom crash details", text))
+            true
+        }
+    } catch (_: Throwable) {
+        false
+    }
+
     private fun toastLater(text: String, long: Boolean = false, delay: Long = 1500) {
         Handler(Looper.getMainLooper()).postDelayed({
             val app = currentApplication() ?: return@postDelayed
@@ -280,10 +297,10 @@ private class Health(private val dir: File) {
         }
     }
 
-    fun lastCrashSummary(): String = try {
-        if (crashFile.exists()) "Reason: " + crashFile.readText().take(220) else "No crash details were saved."
+    fun lastCrashDetails(): String = try {
+        if (crashFile.exists()) crashFile.readText() else "No crash details were saved."
     } catch (_: Throwable) {
-        ""
+        "Couldn't read the crash details."
     }
 
     private fun read(): Pair<String, Int> = try {
@@ -297,12 +314,12 @@ private class Health(private val dir: File) {
         // The deepest cause usually holds the JavaScript error message.
         var root: Throwable = error
         while (root.cause != null && root.cause !== root) root = root.cause!!
-        val message = (root.message ?: error.message ?: "").lineSequence().take(3).joinToString(" | ")
-        return "${root.javaClass.simpleName}: $message"
+        val message = (root.message ?: error.message ?: "").lineSequence().take(14).joinToString("\n")
+        return "${root.javaClass.simpleName}: $message".take(2500)
     }
 
     companion object {
-        const val LOADER_VERSION = "0.2.3"
+        const val LOADER_VERSION = "0.2.4"
         const val MAX_STRIKES = 3
     }
 }
