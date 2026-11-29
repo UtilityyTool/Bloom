@@ -91,7 +91,18 @@ class BloomPatcher(private val context: Context) {
                 onStep(if (stage == Logger.Stage.WRITING || stage == Logger.Stage.SIGNING) STEP_SIGN else STEP_PATCH, p)
             }
         }
-        val produced = ApkPatcher(logger, spec).patch()
+        val produced = try {
+            ApkPatcher(logger, spec).patch()
+        } catch (e: Exception) {
+            // Some installed APKs are packed in a way the engine's zip reader won't accept (seen with
+            // split APKs written by older patchers). Repack every input in a plain, standard way and
+            // try once more before giving up.
+            if (!(e.message ?: "").contains("zip", ignoreCase = true)) throw e
+            note("Repacking inputs after: ${e.message}")
+            apks.forEach { repack(it) }
+            output.listFiles()?.forEach { it.delete() }
+            ApkPatcher(logger, spec).patch()
+        }
         note("Built ${produced.size} file(s)")
         onStep(STEP_SIGN, 1f)
         keystore.delete()
@@ -106,6 +117,34 @@ class BloomPatcher(private val context: Context) {
             true
         }
     }.getOrDefault(false)
+
+    /**
+     * Rewrites [apk] as a plain zip with the same files. Files Android reads straight from the APK
+     * (resources.arsc, native libraries) stay uncompressed; the engine aligns them when it writes.
+     */
+    private fun repack(apk: File) {
+        val tmp = File(apk.parentFile, apk.name + ".tmp")
+        ZipFile(apk).use { zip ->
+            java.util.zip.ZipOutputStream(tmp.outputStream().buffered()).use { out ->
+                for (e in zip.entries().asSequence()) {
+                    if (e.isDirectory || e.name.startsWith("META-INF/")) continue
+                    val bytes = zip.getInputStream(e).use { it.readBytes() }
+                    val entry = java.util.zip.ZipEntry(e.name)
+                    if (e.name == "resources.arsc" || e.name.endsWith(".so") || e.method == java.util.zip.ZipEntry.STORED) {
+                        val crc = java.util.zip.CRC32().apply { update(bytes) }
+                        entry.method = java.util.zip.ZipEntry.STORED
+                        entry.size = bytes.size.toLong()
+                        entry.compressedSize = bytes.size.toLong()
+                        entry.crc = crc.value
+                    }
+                    out.putNextEntry(entry)
+                    out.write(bytes)
+                    out.closeEntry()
+                }
+            }
+        }
+        if (!apk.delete() || !tmp.renameTo(apk)) error("Couldn't tidy ${apk.name}")
+    }
 
     private fun note(msg: String) {
         synchronized(log) { log.append(msg).append('\n') }

@@ -90,8 +90,8 @@ fun InstallScreen(state: AppState, discordVersion: String?, onDone: () -> Unit) 
                     state.log("Bloom installed.", good = true)
                     Phase.Ready
                 }
-                InstallEvents.Result.Cancelled -> Phase.Failed("The install was cancelled.", "")
-                is InstallEvents.Result.Failed -> Phase.Failed("Android couldn't install it: ${r.message}", r.message)
+                InstallEvents.Result.Cancelled -> Phase.Failed("cancelled", "Android install: cancelled")
+                is InstallEvents.Result.Failed -> Phase.Failed(r.message, "Android install: ${r.message}")
             }
         }
         onDispose { InstallEvents.listener = null }
@@ -121,7 +121,8 @@ fun InstallScreen(state: AppState, discordVersion: String?, onDone: () -> Unit) 
         result.onSuccess { files ->
             phase = if (BloomPatcher.needsRemovalFirst(context)) Phase.RemoveFirst(files) else install(context, files)
         }.onFailure { e ->
-            phase = Phase.Failed(e.message ?: e.javaClass.simpleName, patcher.log.toString() + "\n" + e.stackTraceToString().take(3000))
+            patcher.cleanUp()
+            phase = Phase.Failed("${e.javaClass.simpleName}: ${e.message}", patcher.log.toString() + "\n" + e.stackTraceToString().take(3000))
         }
     }
 
@@ -160,7 +161,7 @@ private fun install(context: Context, files: List<File>): Phase =
     runCatching {
         ApkInstaller.installAll(context, files)
         Phase.Confirming(files) as Phase
-    }.getOrElse { Phase.Failed("Android's installer couldn't start: ${it.message}", it.stackTraceToString().take(2000)) }
+    }.getOrElse { Phase.Failed(it.message ?: "installer", it.stackTraceToString().take(2000)) }
 
 @Composable
 private fun Installing(step: Int, progress: Float, version: String?) {
@@ -241,17 +242,17 @@ private fun ColumnScope.NeedsPermission() {
 @Composable
 private fun ColumnScope.Failed(p: Phase.Failed, onRetry: () -> Unit, onDone: () -> Unit) {
     val context = LocalContext.current
-    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    val problem = io.github.utilityytool.bloom.manager.install.explain(p.message)
+    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Bloom couldn't install", fontFamily = BloomRounded, fontWeight = FontWeight.Bold, fontSize = 28.sp)
-        Text(p.message, fontSize = 15.sp, lineHeight = 22.sp, color = MaterialTheme.colorScheme.tertiary)
-        Text("Nothing on your phone was changed.", fontSize = 15.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        if (p.details.isNotBlank()) {
-            TextButton(onClick = {
-                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                cm.setPrimaryClip(ClipData.newPlainText("Bloom install details", "Bloom Manager install failed\n${p.message}\n\n${p.details}"))
-                Toast.makeText(context, "Details copied. Paste them to Claude.", Toast.LENGTH_SHORT).show()
-            }) { Text("Copy details") }
-        }
+        Text(problem.what, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, lineHeight = 24.sp)
+        Text(problem.fix, fontSize = 15.sp, lineHeight = 22.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text("Nothing on your phone was changed.", fontSize = 13.sp, color = MaterialTheme.colorScheme.outline, modifier = Modifier.padding(top = 4.dp))
+        TextButton(onClick = {
+            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            cm.setPrimaryClip(ClipData.newPlainText("Bloom install details", "Bloom Manager install failed\n${problem.what}\n${p.message}\n\n${p.details}"))
+            Toast.makeText(context, "Details copied.", Toast.LENGTH_SHORT).show()
+        }) { Text("Copy details") }
     }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         BigButton("Try again", onClick = onRetry)

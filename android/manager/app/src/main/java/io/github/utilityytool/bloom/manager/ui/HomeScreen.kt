@@ -67,7 +67,8 @@ private fun Welcome(state: AppState, discord: DiscordState, onInstall: () -> Uni
             IconButton(onClick = onSettings) { Icon(BloomIcons.Settings, "Settings", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
         }
         Column(
-            Modifier.weight(1f).verticalScroll(rememberScrollState()),
+            // Bottom padding keeps the last card clear of the Install button when scrolled down.
+            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(bottom = 20.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             Box(Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 8.dp), contentAlignment = Alignment.Center) {
@@ -120,9 +121,9 @@ private fun Welcome(state: AppState, discord: DiscordState, onInstall: () -> Uni
             }
         }
         if (discord.version == null) {
-            BigButton("Get Discord") { openLink(context, "market://details?id=$DISCORD_PACKAGE") }
+            BigButton("Get Discord", Modifier.padding(top = 4.dp)) { openLink(context, "market://details?id=$DISCORD_PACKAGE") }
         } else {
-            BigButton("Install", onClick = onInstall)
+            BigButton("Install", Modifier.padding(top = 4.dp), onClick = onInstall)
         }
     }
 }
