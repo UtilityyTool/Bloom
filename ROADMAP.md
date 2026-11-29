@@ -22,7 +22,7 @@ Where the project is and what's next. This is the running to-do list.
 
 Discord's current Android app is React Native, so Bloom runs as JavaScript inside it and can draw its real Material 3 UI.
 
-1. **Loader + "Hello from Bloom"** (in testing): `android/manager/loader/` + `bundle/`. Built into Discord by hand with LSPatch. Guide: `docs/android-test.md`.
+1. **Loader + "Hello from Bloom"** — **done, works on a real phone** (Nov 29, 2026; Discord 353.x, React Native bridgeless). `android/manager/loader/` + `bundle/`, built into Discord by hand with LSPatch, no root. Guide: `docs/android-test.md`.
 2. Bloom button in the profile bar and the real menu sheet.
 3. Live memory pill and the Speed page.
 4. First plugin: Clean links.
