@@ -71,8 +71,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          # manager.json tells installed Managers which build is newest (for the update pop-up).
+          NAME=$(grep -oP 'versionName = "\K[^"]+' android/manager/app/build.gradle.kts)
+          SIZE=$(stat -c %s bloom-manager.apk)
+          printf '{"versionCode": %s, "versionName": "%s", "size": %s}\n' "$GITHUB_RUN_NUMBER" "$NAME" "$SIZE" > manager.json
+          cat manager.json
           gh release delete test-build --yes --cleanup-tag || true
-          gh release create test-build bloom-manager.apk bloom-loader.apk bloom.js \
+          gh release create test-build bloom-manager.apk bloom-loader.apk bloom.js manager.json \
             --prerelease \
             --target "$GITHUB_SHA" \
             --title "Test build #${GITHUB_RUN_NUMBER}" \

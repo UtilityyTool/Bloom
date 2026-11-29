@@ -41,6 +41,7 @@ fun BloomApp(state: AppState) {
     val context = LocalContext.current
     var screen by rememberSaveable { mutableStateOf(Screen.HOME) }
     var discord by remember { mutableStateOf(readDiscord(context)) }
+    var updateCheck by remember { mutableStateOf(0) }
 
     // Look at Discord again whenever the Manager comes back to the front (e.g. after installing).
     val owner = LocalLifecycleOwner.current
@@ -75,8 +76,10 @@ fun BloomApp(state: AppState) {
                     discordVersion = discord.version,
                     onDone = { screen = Screen.HOME },
                 )
-                Screen.SETTINGS -> SettingsScreen(state, onBack = { screen = Screen.HOME })
+                Screen.SETTINGS -> SettingsScreen(state, onBack = { screen = Screen.HOME }, onCheckUpdates = { updateCheck++ })
             }
         }
+        // Pops up when a newer Manager is on GitHub.
+        ManagerUpdatePrompt(updateCheck)
     }
 }

@@ -40,7 +40,7 @@ private const val REPO = "https://github.com/UtilityyTool/Bloom"
  * Grouped into rounded cards like the rest of the Manager.
  */
 @Composable
-fun SettingsScreen(state: AppState, onBack: () -> Unit) {
+fun SettingsScreen(state: AppState, onBack: () -> Unit, onCheckUpdates: () -> Unit) {
     val context = LocalContext.current
     val version = runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "?"
     val discord = readDiscord(context)
@@ -79,6 +79,13 @@ fun SettingsScreen(state: AppState, onBack: () -> Unit) {
         Section("About")
         Group {
             InfoRow(BloomIcons.Info, "Bloom Manager", version)
+            Divider()
+            Surface(onClick = {
+                onCheckUpdates()
+                android.widget.Toast.makeText(context, "Checking for a newer Manager…", android.widget.Toast.LENGTH_SHORT).show()
+            }, color = MaterialTheme.colorScheme.surfaceContainer) {
+                RowContent(BloomIcons.Download, "Check for Manager updates", "Also checks every time the app opens.") {}
+            }
             Divider()
             InfoRow(BloomIcons.Phone, "Discord", discord.version?.let { if (discord.hasBloom) "$it · with Bloom" else it } ?: "Not installed")
             Divider()
