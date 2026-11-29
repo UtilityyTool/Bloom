@@ -131,5 +131,24 @@ export const Frag = { bloomFragment: true };
 
 export function h(type: any, props: any, ...children: any[]): any {
   const R = react();
+  for (let i = 0; i < children.length; i++) children[i] = cleanChild(children[i], type);
   return R.createElement(type === Frag ? R.Fragment : type, props, ...children);
+}
+
+/**
+ * React can only draw text, numbers, elements and lists. If anything else ends up as a child
+ * (Discord returned a translation object once), drop it and note where, instead of failing.
+ */
+function cleanChild(child: any, parent: any): any {
+  if (child == null || typeof child !== "object") return child;
+  if (Array.isArray(child)) return child.map((c) => cleanChild(c, parent));
+  if (child.$$typeof) return child;
+  try {
+    const name = typeof parent === "string" ? parent : parent?.displayName ?? parent?.name ?? "?";
+    const where = `${name}: {${Object.keys(child).slice(0, 5).join(", ")}}`;
+    if (report.badChildren.indexOf(where) < 0 && report.badChildren.length < 6) report.badChildren.push(where);
+  } catch {
+    // ignore
+  }
+  return null;
 }

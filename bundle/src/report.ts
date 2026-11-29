@@ -25,6 +25,7 @@ export const report = {
   errors: [] as string[],
   stacks: [] as string[],
   failedPieces: [] as string[],
+  badChildren: [] as string[],
 };
 
 /** Keeps the first lines of React's component stack, which say which piece failed. */

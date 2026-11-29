@@ -10,6 +10,7 @@ import { C, SPRING } from "../theme";
 import { Spinner } from "./Spinner";
 import { Switch } from "./Switch";
 import { useAnimValue } from "./anim";
+import { Safe } from "./Safe";
 
 const ICONS = {
   speed: "Speed",
@@ -134,6 +135,7 @@ function Menu() {
 
   return (
     <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+      <Safe name="menu header">
       <View style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: 4, paddingBottom: 14 }}>
         <Image source={{ uri: BUD.uri }} style={{ width: 28, height: 28, marginRight: 8 }} accessibilityIgnoresInvertColors />
         <Image source={{ uri: WORDMARK.uri }} style={{ width: 102, height: 22 }} accessibilityLabel="Bloom" />
@@ -147,6 +149,8 @@ function Menu() {
         </View>
       </View>
 
+      </Safe>
+      <Safe name="search">
       {TextInput ? (
       <View style={{ flexDirection: "row", alignItems: "center", height: 48, borderRadius: 24, backgroundColor: C.containerHigh, paddingHorizontal: 16 }}>
         <SearchIcon />
@@ -160,7 +164,9 @@ function Menu() {
         />
       </View>
       ) : null}
+      </Safe>
 
+      <Safe name="plugin list">
       <View style={{ flexDirection: "row", justifyContent: "space-between", paddingHorizontal: 4, paddingTop: 16, paddingBottom: 4 }}>
         <Text style={{ color: C.onSurfaceVariant, fontSize: 13, fontWeight: "600" }}>Plugins</Text>
         <Text style={{ color: C.onSurfaceVariant, fontSize: 13, fontWeight: "600" }}>{`${count} of ${PLUGINS.length} on`}</Text>
@@ -182,7 +188,11 @@ function Menu() {
         <Text style={{ color: C.onSurfaceVariant, fontSize: 14, paddingHorizontal: 4, paddingVertical: 14 }}>No plugins match that.</Text>
       ) : null}
 
+      </Safe>
+
       <View style={{ height: 1, backgroundColor: C.surfaceVariant, marginVertical: 8, marginHorizontal: 4 }} />
+
+      <Safe name="links">
 
       {[ICONS.speed, ICONS.store, ICONS.settings].map((label) => (
         <Pressable
@@ -196,6 +206,7 @@ function Menu() {
           <Text style={{ color: C.outline, fontSize: 18 }}>›</Text>
         </Pressable>
       ))}
+      </Safe>
     </ScrollView>
   );
 }
