@@ -8,7 +8,7 @@ import { Sheet } from "./Sheet";
 
 // Bloom is added to every screen layer Discord draws. Some of those layers are never visible,
 // so every copy shows its button: only the visible one can actually be seen.
-export function BloomLayer(props: { screen?: string }) {
+export function BloomLayer() {
   const R = react();
   const { View, Pressable, Image } = rn();
   const [open, setOpen] = R.useState(false);
