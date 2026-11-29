@@ -114,7 +114,13 @@ fun InstallScreen(state: AppState, discordVersion: String?, onDone: () -> Unit) 
                         BloomPatcher.STEP_PATCH -> 0.15f + 0.45f * p
                         else -> 0.6f + 0.3f * p
                     }
-                    phase = Phase.Working(step, overall)
+                    // Only ever move forward: the engine reports each file's stages in turn, which
+                    // would otherwise make the rows and the bar jump back and forth.
+                    val prev = phase as? Phase.Working
+                    phase = Phase.Working(
+                        maxOf(step, prev?.step ?: 0),
+                        maxOf(overall, prev?.progress ?: 0f),
+                    )
                 }
             }
         }
@@ -180,7 +186,13 @@ private fun Installing(step: Int, progress: Float, version: String?) {
             Text(stage, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
             Text("${(progress * 100).toInt()}%", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        WavyLinearProgress(progress, large = true, label = "Installing Bloom")
+        // Glide between readings instead of snapping.
+        val shown by androidx.compose.animation.core.animateFloatAsState(
+            progress,
+            androidx.compose.animation.core.tween(450, easing = androidx.compose.animation.core.FastOutSlowInEasing),
+            label = "install progress",
+        )
+        WavyLinearProgress(shown, large = true, label = "Installing Bloom")
         Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             rows.forEachIndexed { i, label ->
                 val st = when {
