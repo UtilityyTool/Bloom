@@ -1,63 +1,56 @@
 package io.github.utilityytool.bloom.manager.data
 
 import android.content.Context
-import android.content.pm.PackageInfo
+import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.os.Build
+import java.util.zip.ZipFile
 
-/** What we found out about a Discord app installed on this phone. */
-data class DiscordBuild(
-    val packageName: String,
-    val versionName: String,
-    val versionCode: Long,
-    /** An Alpha build. Discord ships the new Rust client (Phoenix) inside its Android Alpha. */
-    val isAlpha: Boolean,
-    /**
-     * True when this build can run Phoenix: it's an Alpha build, or it's a
-     * separately-installed Phoenix package. This is the signal the setup checks for.
-     */
-    val hasPhoenix: Boolean,
+/** What the Manager knows about Discord on this phone. */
+data class DiscordState(
+    /** Discord's version name (e.g. "353.11 - Stable"), or null if Discord isn't installed. */
+    val version: String?,
+    /** True when the installed Discord already has Bloom built in. */
+    val hasBloom: Boolean,
 )
 
-// The regular app, and the package a side-by-side Phoenix build installs under.
-private val DISCORD_PACKAGES = listOf("com.discord", "com.discord.phoenix")
-
-private fun readPackage(context: Context, pkg: String): DiscordBuild? {
-    val pm = context.packageManager
-    val info: PackageInfo = try {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            pm.getPackageInfo(pkg, PackageManager.PackageInfoFlags.of(0))
-        } else {
-            @Suppress("DEPRECATION")
-            pm.getPackageInfo(pkg, 0)
-        }
-    } catch (e: PackageManager.NameNotFoundException) {
-        return null
-    }
-
-    val version = info.versionName ?: "unknown"
-    val code = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-        info.longVersionCode
-    } else {
-        @Suppress("DEPRECATION")
-        info.versionCode.toLong()
-    }
-    // Discord's own support docs say the way to tell builds apart is the version string.
-    val isAlpha = version.contains("alpha", ignoreCase = true)
-    val hasPhoenix = isAlpha || pkg == "com.discord.phoenix"
-    return DiscordBuild(pkg, version, code, isAlpha, hasPhoenix)
-}
+const val DISCORD_PACKAGE = "com.discord"
 
 /**
- * Looks across every Discord package on the phone and returns the best one:
- * a Phoenix-capable build if there is one, otherwise whatever Discord is installed,
- * otherwise null.
- *
- * Note: from outside Discord we can only read the installed package, not whether
- * Phoenix actually launches for this account. So [DiscordBuild.hasPhoenix] means
- * "the build that can run Phoenix is installed," not "Phoenix is already unlocked."
+ * Looks at the installed Discord app. Whether Bloom is in it is read from the app's file list:
+ * a Discord with Bloom carries Bloom's loader inside it. Only the list of file names is read.
  */
-fun findDiscord(context: Context): DiscordBuild? {
-    val found = DISCORD_PACKAGES.mapNotNull { readPackage(context, it) }
-    return found.firstOrNull { it.hasPhoenix } ?: found.firstOrNull()
+fun readDiscord(context: Context): DiscordState {
+    val pm = context.packageManager
+    val info = try {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            pm.getPackageInfo(DISCORD_PACKAGE, PackageManager.PackageInfoFlags.of(0))
+        } else {
+            @Suppress("DEPRECATION")
+            pm.getPackageInfo(DISCORD_PACKAGE, 0)
+        }
+    } catch (e: PackageManager.NameNotFoundException) {
+        return DiscordState(null, false)
+    }
+    val version = info.versionName?.substringBefore(" ") ?: "?"
+    return DiscordState(version, hasBloom(info.applicationInfo))
+}
+
+private fun hasBloom(app: ApplicationInfo?): Boolean {
+    val path = app?.sourceDir ?: return false
+    return runCatching {
+        ZipFile(path).use { zip ->
+            zip.entries().asSequence().any { e ->
+                val n = e.name.lowercase()
+                // Bloom's loader, embedded by the patcher (today LSPatch, soon Bloom Manager).
+                (n.startsWith("assets/lspatch/") && n.contains("bloom")) || n.startsWith("assets/bloom/")
+            }
+        }
+    }.getOrDefault(false)
+}
+
+/** Opens Discord. Returns false if it couldn't. */
+fun openDiscord(context: Context): Boolean {
+    val intent = context.packageManager.getLaunchIntentForPackage(DISCORD_PACKAGE) ?: return false
+    return runCatching { context.startActivity(intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess
 }

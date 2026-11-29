@@ -22,12 +22,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import io.github.utilityytool.bloom.manager.data.AppState
 import io.github.utilityytool.bloom.manager.ui.theme.ThemeMode
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SettingsScreen(state: AppState) {
+fun SettingsScreen(state: AppState, onBack: () -> Unit) {
     val context = LocalContext.current
     val version = runCatching {
         context.packageManager.getPackageInfo(context.packageName, 0).versionName
@@ -36,9 +37,16 @@ fun SettingsScreen(state: AppState) {
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 20.dp),
+        contentPadding = PaddingValues(start = 12.dp, end = 20.dp, top = 8.dp, bottom = 20.dp),
     ) {
-        item { Text("Settings", style = MaterialTheme.typography.headlineLarge) }
+        item {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 0.dp)) {
+                androidx.compose.material3.IconButton(onClick = onBack) {
+                    androidx.compose.material3.Icon(BloomIcons.Back, "Back", tint = MaterialTheme.colorScheme.onSurface)
+                }
+                Text("Settings", fontFamily = io.github.utilityytool.bloom.manager.ui.theme.BloomRounded, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, fontSize = 22.sp)
+            }
+        }
 
         item {
             SectionTitle("Look")
