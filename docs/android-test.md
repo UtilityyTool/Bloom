@@ -46,7 +46,7 @@ Later, Bloom Manager will do all of this with one button.
 
 - You should see **"Bloom loaded"**, then the round Bloom button. Tap it: the menu slides up.
 - Drag the little handle down, tap outside, or press back to close it.
-- If you see **"Bloom 0.2.6: no button (...)"**, screenshot it.
+- If you see **"Bloom 0.3.0: no button (...)"**, screenshot it.
 - If you see **"Bloom couldn't start on this Discord version"**, send a screenshot plus your Discord version (Settings, scroll to the bottom).
 - If you see nothing at all, send a screenshot of LSPatch's **Logs** tab, if it has one, and say which Discord version you have.
 
@@ -62,5 +62,9 @@ Uninstall the patched Discord and install Discord again from the Play Store. Not
 
 ## Updating to a newer test build
 
-Download the new **bloom-loader.apk**, patch Discord again in LSPatch the same way, and install.
-It installs over your patched copy, so you stay logged in.
+From loader 0.3.0 on, most updates need **no re-patching**: each time Discord opens, Bloom quietly
+downloads the newest bundle from this repo's Test build and uses it the *next* time Discord opens.
+So after a new test build: open Discord, close it fully (swipe it away), open it again.
+
+Only when a test build says the **loader** changed do you need to download **bloom-loader.apk**,
+patch Discord again in LSPatch, and install. It installs over your patched copy, so you stay logged in.

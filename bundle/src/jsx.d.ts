@@ -11,3 +11,4 @@ declare namespace JSX {
 declare function setTimeout(cb: () => void, ms?: number): any;
 declare function setInterval(cb: () => void, ms?: number): any;
 declare function clearInterval(id: any): void;
+declare function clearTimeout(id: any): void;

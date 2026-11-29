@@ -38,6 +38,7 @@ jobs:
           npm run build
           mkdir -p ../android/manager/loader/src/main/assets
           cp dist/bloom.js ../android/manager/loader/src/main/assets/bloom.js
+          cp dist/bloom.js "$GITHUB_WORKSPACE/bloom.js"
 
       - uses: actions/setup-java@v4
         with:
@@ -64,14 +65,15 @@ jobs:
           path: |
             bloom-manager.apk
             bloom-loader.apk
+            bloom.js
 
       - name: Publish to Releases as "Test build"
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release delete test-build --yes --cleanup-tag || true
-          gh release create test-build bloom-manager.apk bloom-loader.apk \
+          gh release create test-build bloom-manager.apk bloom-loader.apk bloom.js \
             --prerelease \
             --target "$GITHUB_SHA" \
             --title "Test build #${GITHUB_RUN_NUMBER}" \
-            --notes "Automatic test build from commit ${GITHUB_SHA::7}. bloom-loader.apk is what LSPatch builds into Discord (see docs/android-test.md). bloom-manager.apk doesn't patch Discord yet."
+            --notes "Automatic test build from commit ${GITHUB_SHA::7}. bloom-loader.apk is what LSPatch builds into Discord (see docs/android-test.md). bloom.js is downloaded by the loader for the next Discord launch. bloom-manager.apk doesn't patch Discord yet."

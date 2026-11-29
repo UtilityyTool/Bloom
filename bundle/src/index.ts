@@ -8,13 +8,13 @@
 
 import { onDiscordStarted, watchMetro } from "./metro";
 import { listenForRenderer } from "./renderer";
-import { showToast } from "./native";
+import { copyText, showToast } from "./native";
 import { react, rn } from "./react";
-import { report } from "./report";
+import { report, reportText } from "./report";
 import { setBloomLayer, wrapDiscordRoot } from "./root";
 import { BloomLayer } from "./ui/BloomLayer";
 
-export const VERSION = "0.2.6";
+export const VERSION = "0.3.0";
 
 declare const globalThis: Record<string, any>;
 
@@ -28,9 +28,16 @@ wrapDiscordRoot();
 onDiscordStarted(() => {
   // If Bloom's button didn't appear, say why in one line instead of failing silently.
   setTimeout(() => {
-    // Test builds: always say what happened, so a missing button can be explained from one pop-up.
+    // Test builds: always say what happened. Only when something went wrong, copy the full
+    // report so it can be pasted (never touch the clipboard when all is well).
+    if (report.uiMounted && report.failedPieces.length === 0 && report.errors.length === 0) {
+      showToast(`Bloom ${VERSION}: ready on ${report.layers} layer(s).`);
+      return;
+    }
+    const copied = copyText(reportText(VERSION));
+    const tail = copied ? " Report copied, paste it to Claude." : "";
     if (report.uiMounted) {
-      showToast(`Bloom ${VERSION}: button on ${report.layers} layer(s). React ${report.reactVersion} via ${report.reactHow}, ${report.reactCopies} copies`);
+      showToast(`Bloom ${VERSION}: button shown, but ${report.failedPieces.join(", ") || "something"} failed.${tail}`);
       return;
     }
     // Look again now so the message names the real reason.
@@ -52,6 +59,6 @@ onDiscordStarted(() => {
           ? `missing ${report.missing.join(", ")}`
           : (report.errors[0] ? `[React ${report.reactVersion}/${report.reactHow}/${report.reactCopies}x, renderer ${report.rendererVersion || "?"}] ${report.errors[0]}` : null) ??
             `screens ${report.appKeys.join("/") || "-"}, drawn ${report.renderedKeys.join("/") || "-"}`;
-    showToast(`Bloom ${VERSION}: no button (${why})`);
+    showToast(copied ? `Bloom ${VERSION}: no button.${tail}` : `Bloom ${VERSION}: no button (${why})`);
   }, 6000);
 });

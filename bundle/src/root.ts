@@ -6,7 +6,7 @@
 // boundary: if Bloom's UI ever throws, Bloom disappears and Discord keeps running.
 
 import { onModuleLoaded } from "./metro";
-import { note, report } from "./report";
+import { note, noteStack, report } from "./report";
 import { react } from "./react";
 
 let layer: (() => any) | null = null;
@@ -99,8 +99,9 @@ function boundary(): any {
     static getDerivedStateFromError() {
       return { failed: true };
     }
-    componentDidCatch(error: unknown) {
+    componentDidCatch(error: unknown, info: any) {
       note(error, "Bloom UI");
+      noteStack(info);
     }
     render() {
       return (this.state as any).failed ? null : (this.props as any).children;

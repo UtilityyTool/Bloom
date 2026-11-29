@@ -33,8 +33,13 @@ class BloomLoader : IXposedHookZygoteInit, IXposedHookLoadPackage {
         if (lpparam.packageName != DISCORD_PACKAGE || !lpparam.isFirstApplication) return
         log("Discord is starting (${lpparam.processName})")
 
+        val bloomDir = File(lpparam.appInfo.dataDir, "cache/bloom")
+        // Test builds: fetch the newest bundle in the background for the next launch, so a bundle fix
+        // only needs Discord restarted, not re-patched. Runs even in safe mode, so a fix can get in.
+        RemoteBundle(bloomDir).refreshInBackground()
+
         // Safe mode: if Discord keeps crashing with Bloom, stay out of the way this time.
-        val health = Health(File(lpparam.appInfo.dataDir, "cache/bloom"))
+        val health = Health(bloomDir, Health.LOADER_VERSION + ":" + RemoteBundle(bloomDir).fingerprint())
         if (!health.beginLaunch()) {
             val details = health.lastCrashDetails()
             log("Safe mode: Bloom is off after repeated crashes. Last crash: $details")
@@ -124,7 +129,7 @@ class BloomLoader : IXposedHookZygoteInit, IXposedHookLoadPackage {
             runFile.invoke(delegate, bundle.absolutePath, bundle.absolutePath)
         }
         injectedOnce = true
-        currentApplication()?.let { Health(File(it.cacheDir, "bloom")).recordCrashes() }
+        currentApplication()?.let { Health(File(it.cacheDir, "bloom"), "").recordCrashes() }
         log("Bloom bundle started (${bundle.length()} bytes)")
         toastLater("Bloom loaded")
     }
@@ -148,9 +153,16 @@ class BloomLoader : IXposedHookZygoteInit, IXposedHookLoadPackage {
         return null
     }
 
-    /** Copies bloom.js out of the loader APK into Discord's cache so React Native can run it as a file. */
+    /**
+     * The bundle file to run: the newest downloaded one if there is a valid one, otherwise bloom.js
+     * copied out of the loader APK into Discord's cache (React Native runs bundles from files).
+     */
     private fun prepareBundle(): File? {
         val app = currentApplication() ?: return null
+        RemoteBundle(File(app.cacheDir, "bloom")).usable()?.let {
+            log("Using the downloaded bundle (${it.length()} bytes)")
+            return it
+        }
         val out = File(app.cacheDir, "bloom/bloom.js")
         val bytes = readBundleFromModule() ?: return if (out.exists()) out else null
         out.parentFile?.mkdirs()
@@ -255,7 +267,7 @@ class BloomLoader : IXposedHookZygoteInit, IXposedHookLoadPackage {
  * Remembers whether recent launches with Bloom crashed, so Bloom can switch itself off
  * instead of trapping someone in a crash loop. Resets whenever the loader is updated.
  */
-private class Health(private val dir: File) {
+private class Health(private val dir: File, private val buildId: String) {
     private val strikesFile = File(dir, "strikes")
     private val crashFile = File(dir, "last-crash.txt")
 
@@ -263,11 +275,11 @@ private class Health(private val dir: File) {
     fun beginLaunch(): Boolean = try {
         dir.mkdirs()
         val (version, strikes) = read()
-        val current = if (version == LOADER_VERSION) strikes else 0
+        val current = if (version == buildId) strikes else 0
         if (current >= MAX_STRIKES) {
             false
         } else {
-            strikesFile.writeText("$LOADER_VERSION:${current + 1}")
+            strikesFile.writeText("$buildId|${current + 1}")
             true
         }
     } catch (_: Throwable) {
@@ -276,7 +288,7 @@ private class Health(private val dir: File) {
 
     fun markHealthy() {
         try {
-            strikesFile.writeText("$LOADER_VERSION:0")
+            strikesFile.writeText("$buildId|0")
         } catch (_: Throwable) {
         }
     }
@@ -304,8 +316,9 @@ private class Health(private val dir: File) {
     }
 
     private fun read(): Pair<String, Int> = try {
-        val parts = strikesFile.readText().trim().split(":")
-        Pair(parts[0], parts.getOrNull(1)?.toIntOrNull() ?: 0)
+        val text = strikesFile.readText().trim()
+        val cut = text.lastIndexOf('|')
+        if (cut < 0) Pair("", 0) else Pair(text.substring(0, cut), text.substring(cut + 1).toIntOrNull() ?: 0)
     } catch (_: Throwable) {
         Pair("", 0)
     }
@@ -319,7 +332,72 @@ private class Health(private val dir: File) {
     }
 
     companion object {
-        const val LOADER_VERSION = "0.2.6"
+        const val LOADER_VERSION = "0.3.0"
         const val MAX_STRIKES = 3
+    }
+}
+
+
+/**
+ * Test builds only: keeps a copy of the newest bundle from the repo's "Test build" release.
+ * A download only counts if it starts with Bloom's bundle marker, so an error page is never run.
+ * Public releases will replace this with signed updates.
+ */
+private class RemoteBundle(private val dir: File) {
+    private val file = File(dir, "remote.js")
+
+    fun usable(): File? = try {
+        if (file.exists() && file.length() in 64..MAX_BYTES && startsWithMarker(file.readBytes())) file else null
+    } catch (_: Throwable) {
+        null
+    }
+
+    /** Changes when the downloaded bundle's content changes; resets safe mode for a new bundle. */
+    fun fingerprint(): String = try {
+        val f = usable() ?: return "embedded"
+        val crc = java.util.zip.CRC32()
+        crc.update(f.readBytes())
+        java.lang.Long.toHexString(crc.value)
+    } catch (_: Throwable) {
+        "embedded"
+    }
+
+    fun refreshInBackground() {
+        Thread({
+            try {
+                dir.mkdirs()
+                val conn = java.net.URL(URL).openConnection() as java.net.HttpURLConnection
+                conn.connectTimeout = 8000
+                conn.readTimeout = 8000
+                conn.instanceFollowRedirects = true
+                conn.setRequestProperty("Cache-Control", "no-cache")
+                if (conn.responseCode == 200) {
+                    val bytes = conn.inputStream.use { it.readBytes() }
+                    if (bytes.size in 64..MAX_BYTES && startsWithMarker(bytes)) {
+                        val old = if (file.exists()) file.readBytes() else null
+                        if (old == null || !old.contentEquals(bytes)) {
+                            val tmp = File(dir, "remote.js.tmp")
+                            tmp.writeBytes(bytes)
+                            tmp.renameTo(file)
+                            android.util.Log.i("Bloom", "Downloaded a newer bundle (${bytes.size} bytes) for next launch")
+                        }
+                    }
+                }
+                conn.disconnect()
+            } catch (t: Throwable) {
+                android.util.Log.i("Bloom", "Couldn't check for a newer bundle: ${t.message}")
+            }
+        }, "bloom-bundle-update").apply { isDaemon = true }.start()
+    }
+
+    private fun startsWithMarker(bytes: ByteArray): Boolean {
+        val head = String(bytes, 0, minOf(bytes.size, MARKER.length), Charsets.UTF_8)
+        return head == MARKER
+    }
+
+    companion object {
+        const val URL = "https://github.com/UtilityyTool/Bloom/releases/download/test-build/bloom.js"
+        const val MARKER = "// bloom-bundle"
+        const val MAX_BYTES = 4L * 1024 * 1024
     }
 }

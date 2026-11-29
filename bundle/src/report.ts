@@ -18,12 +18,33 @@ export const report = {
   pieces: {} as Record<string, string>,
   missing: [] as string[],
   errors: [] as string[],
+  stacks: [] as string[],
+  failedPieces: [] as string[],
 };
+
+/** Keeps the first lines of React's component stack, which say which piece failed. */
+export function noteStack(info: any): void {
+  try {
+    const stack = String(info?.componentStack ?? "").trim().split("\n").slice(0, 6).map((l) => l.trim()).join(" < ");
+    if (stack && report.stacks.length < 4) report.stacks.push(stack.slice(0, 300));
+  } catch {
+    // never throw from here
+  }
+}
+
+/** Everything in the report as plain text, for pasting. */
+export function reportText(version: string): string {
+  const lines = [`Bloom ${version} report`];
+  for (const [k, v] of Object.entries(report)) {
+    lines.push(`${k}: ${typeof v === "object" ? JSON.stringify(v) : String(v)}`);
+  }
+  return lines.join("\n");
+}
 
 export function note(error: unknown, where: string): void {
   try {
     const text = error instanceof Error ? error.message : String(error);
-    if (report.errors.length < 8) report.errors.push(`${where}: ${text}`.slice(0, 160));
+    if (report.errors.length < 8) report.errors.push(`${where}: ${text}`.slice(0, 600));
   } catch {
     // never throw from here
   }

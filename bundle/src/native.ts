@@ -36,3 +36,19 @@ export function showToast(text: string): boolean {
   }
   return false;
 }
+
+/** Puts text on the clipboard. Tries React Native's built-in clipboard, then the common community one. */
+export function copyText(text: string): boolean {
+  for (const name of ["Clipboard", "RNCClipboard"]) {
+    try {
+      const clip = nativeModule(name);
+      if (clip && typeof clip.setString === "function") {
+        clip.setString(text);
+        return true;
+      }
+    } catch {
+      // try the next one
+    }
+  }
+  return false;
+}
