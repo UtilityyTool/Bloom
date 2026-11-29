@@ -37,16 +37,6 @@ export function wrapDiscordRoot(): void {
         return original.call(this, appKey, provider, ...rest);
       }
     };
-    // Only for the report: which screens Discord actually starts.
-    const run = registry.runApplication;
-    registry.runApplication = function (appKey: string, ...rest: any[]) {
-      try {
-        if (report.ranKeys.length < 12) report.ranKeys.push(String(appKey));
-      } catch {
-        // ignore
-      }
-      return run.call(this, appKey, ...rest);
-    };
   });
 }
 
@@ -82,14 +72,17 @@ function withBloom(DiscordRoot: any, key: string): any {
   if (hit) return hit;
   function BloomRoot(props: any) {
     const R = react();
-    if (report.renderedKeys.indexOf(key) < 0 && report.renderedKeys.length < 12) report.renderedKeys.push(key);
-    const Boundary = boundary();
-    return R.createElement(
-      R.Fragment,
-      null,
-      R.createElement(DiscordRoot, props),
-      layer ? R.createElement(Boundary, null, R.createElement(layer)) : null,
-    );
+    const discord = R.createElement(DiscordRoot, props);
+    try {
+      if (report.renderedKeys.indexOf(key) < 0 && report.renderedKeys.length < 12) report.renderedKeys.push(key);
+      if (!layer) return discord;
+      const Boundary = boundary();
+      return R.createElement(R.Fragment, null, discord, R.createElement(Boundary, null, R.createElement(layer)));
+    } catch (e) {
+      // Anything odd here: draw Discord exactly as it would be without Bloom.
+      note(e, "root");
+      return discord;
+    }
   }
   (BloomRoot as any).displayName = "BloomRoot";
   cache.set(DiscordRoot, BloomRoot);

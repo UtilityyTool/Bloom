@@ -33,6 +33,17 @@ class BloomLoader : IXposedHookZygoteInit, IXposedHookLoadPackage {
         if (lpparam.packageName != DISCORD_PACKAGE || !lpparam.isFirstApplication) return
         log("Discord is starting (${lpparam.processName})")
 
+        // Safe mode: if Discord keeps crashing with Bloom, stay out of the way this time.
+        val health = Health(File(lpparam.appInfo.dataDir, "cache/bloom"))
+        if (!health.beginLaunch()) {
+            val why = health.lastCrashSummary()
+            log("Safe mode: Bloom is off after repeated crashes. Last crash: $why")
+            toastLater("Bloom turned itself off after Discord crashed. $why", long = true, delay = 3000)
+            return
+        }
+        // If Discord is still running after a while, this launch counts as healthy.
+        Handler(Looper.getMainLooper()).postDelayed({ health.markHealthy() }, HEALTHY_AFTER_MS)
+
         val hook = object : XC_MethodHook() {
             override fun beforeHookedMethod(param: MethodHookParam) {
                 val delegate = param.thisObject ?: return
@@ -109,6 +120,7 @@ class BloomLoader : IXposedHookZygoteInit, IXposedHookLoadPackage {
             runFile.invoke(delegate, bundle.absolutePath, bundle.absolutePath)
         }
         injectedOnce = true
+        currentApplication()?.let { Health(File(it.cacheDir, "bloom")).recordCrashes() }
         log("Bloom bundle started (${bundle.length()} bytes)")
         toastLater("Bloom loaded")
     }
@@ -185,6 +197,7 @@ class BloomLoader : IXposedHookZygoteInit, IXposedHookLoadPackage {
         private const val DISCORD_PACKAGE = "com.discord"
         private const val BUNDLE_ENTRY = "assets/bloom.js"
         private const val TAG = "Bloom"
+        private const val HEALTHY_AFTER_MS = 20_000L
 
         /**
          * React Native classes that run a JavaScript bundle. Old setup first, new ("bridgeless") setup second.
@@ -218,5 +231,78 @@ class BloomLoader : IXposedHookZygoteInit, IXposedHookLoadPackage {
             }
             if (t != null) Log.w(TAG, text, t) else Log.i(TAG, text)
         }
+    }
+}
+
+/**
+ * Remembers whether recent launches with Bloom crashed, so Bloom can switch itself off
+ * instead of trapping someone in a crash loop. Resets whenever the loader is updated.
+ */
+private class Health(private val dir: File) {
+    private val strikesFile = File(dir, "strikes")
+    private val crashFile = File(dir, "last-crash.txt")
+
+    /** Returns false if Bloom should stay off for this launch. */
+    fun beginLaunch(): Boolean = try {
+        dir.mkdirs()
+        val (version, strikes) = read()
+        val current = if (version == LOADER_VERSION) strikes else 0
+        if (current >= MAX_STRIKES) {
+            false
+        } else {
+            strikesFile.writeText("$LOADER_VERSION:${current + 1}")
+            true
+        }
+    } catch (_: Throwable) {
+        true
+    }
+
+    fun markHealthy() {
+        try {
+            strikesFile.writeText("$LOADER_VERSION:0")
+        } catch (_: Throwable) {
+        }
+    }
+
+    /** Wraps Discord's crash handler so the reason for a crash is saved for the safe-mode message. */
+    fun recordCrashes() {
+        try {
+            val previous = Thread.getDefaultUncaughtExceptionHandler()
+            Thread.setDefaultUncaughtExceptionHandler { thread, error ->
+                try {
+                    dir.mkdirs()
+                    crashFile.writeText(describe(error))
+                } catch (_: Throwable) {
+                }
+                previous?.uncaughtException(thread, error)
+            }
+        } catch (_: Throwable) {
+        }
+    }
+
+    fun lastCrashSummary(): String = try {
+        if (crashFile.exists()) "Reason: " + crashFile.readText().take(220) else "No crash details were saved."
+    } catch (_: Throwable) {
+        ""
+    }
+
+    private fun read(): Pair<String, Int> = try {
+        val parts = strikesFile.readText().trim().split(":")
+        Pair(parts[0], parts.getOrNull(1)?.toIntOrNull() ?: 0)
+    } catch (_: Throwable) {
+        Pair("", 0)
+    }
+
+    private fun describe(error: Throwable): String {
+        // The deepest cause usually holds the JavaScript error message.
+        var root: Throwable = error
+        while (root.cause != null && root.cause !== root) root = root.cause!!
+        val message = (root.message ?: error.message ?: "").lineSequence().take(3).joinToString(" | ")
+        return "${root.javaClass.simpleName}: $message"
+    }
+
+    companion object {
+        const val LOADER_VERSION = "0.2.3"
+        const val MAX_STRIKES = 3
     }
 }

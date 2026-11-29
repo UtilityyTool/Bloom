@@ -8,7 +8,6 @@ export const report = {
   rootWrapped: false,
   appKey: "",
   appKeys: [] as string[],
-  ranKeys: [] as string[],
   renderedKeys: [] as string[],
   uiMounted: false,
   pieces: {} as Record<string, string>,

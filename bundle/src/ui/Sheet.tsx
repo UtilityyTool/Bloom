@@ -199,7 +199,6 @@ function Report(props: { onBack: () => void }) {
     ["React found", report.react ? "yes" : "no"],
     ["React Native found", report.reactNative ? "yes" : "no"],
     ["Screens", report.appKeys.join(", ") || "none"],
-    ["Started", report.ranKeys.join(", ") || "none"],
     ["Drawn", report.renderedKeys.join(", ") || "none"],
     ["Bloom UI drawn", report.uiMounted ? "yes" : "no"],
     ...Object.keys(report.pieces).map((k) => [k, report.pieces[k]] as [string, string]),
