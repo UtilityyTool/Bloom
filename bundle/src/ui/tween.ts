@@ -11,6 +11,10 @@ declare const requestAnimationFrame: (cb: (t: number) => void) => any;
 declare const cancelAnimationFrame: (id: any) => void;
 
 export type Easing = (t: number) => number;
+/** A spring: `omega` how fast (radians per second), `zeta` how damped (1 = no bounce). */
+export type Spring = { omega: number; zeta: number };
+/** Bottom sheets: settles in about a third of a second without bouncing. */
+export const sheetSpring: Spring = { omega: 14, zeta: 1 };
 
 /** A CSS-style cubic-bezier curve (the same curves Material 3 specifies). */
 export function bezier(x1: number, y1: number, x2: number, y2: number): Easing {
@@ -68,7 +72,7 @@ const cancel = (id: any) => {
  * A value that animates. `styleFor(v)` turns the value into the view's animated style.
  * Returns the ref to put on the view, the current style (for the first render), and `to()`.
  */
-export function useTween(initial: number, styleFor: (v: number) => any) {
+export function useTween(initial: number, styleFor: (v: number) => any, onValue?: (v: number) => void) {
   const R = react();
   const ref = R.useRef(null as any);
   const value = R.useRef(initial);
@@ -78,6 +82,7 @@ export function useTween(initial: number, styleFor: (v: number) => any) {
 
   const apply = (v: number) => {
     value.current = v;
+    if (onValue) onValue(v);
     const view = ref.current;
     if (native.current && view && typeof view.setNativeProps === "function") {
       try {
@@ -118,5 +123,46 @@ export function useTween(initial: number, styleFor: (v: number) => any) {
     return () => cancel(job.current);
   };
 
-  return { ref, style: styleFor(value.current), to, loop };
+  /** Jump straight to a value (follows a finger while dragging). */
+  const set = (v: number) => {
+    cancel(job.current);
+    apply(v);
+  };
+
+  /**
+   * Move to `target` like a spring, starting at `velocity` (units per second, e.g. a finger's
+   * fling speed), so a flick carries on naturally. Never overshoots.
+   */
+  const spring = (target: number, velocity: number, cfg: Spring, done?: () => void) => {
+    cancel(job.current);
+    let x = value.current;
+    let v = velocity;
+    let last = now();
+    const k = cfg.omega * cfg.omega;
+    const c = 2 * cfg.zeta * cfg.omega;
+    const sign = Math.sign(target - x) || 1;
+    const step = () => {
+      const t = now();
+      let dt = Math.min(0.064, (t - last) / 1000);
+      last = t;
+      // Small fixed steps keep the maths steady on slow frames.
+      while (dt > 0) {
+        const h = Math.min(dt, 1 / 240);
+        v += (-k * (x - target) - c * v) * h;
+        x += v * h;
+        dt -= h;
+      }
+      const passed = (target - x) * sign <= 0;
+      if (passed || (Math.abs(x - target) < 0.5 && Math.abs(v) < 20)) {
+        apply(target);
+        if (done) done();
+        return;
+      }
+      apply(x);
+      job.current = frame(step);
+    };
+    job.current = frame(step);
+  };
+
+  return { ref, style: styleFor(value.current), to, loop, set, spring, value };
 }

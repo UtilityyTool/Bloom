@@ -1,5 +1,5 @@
-// The Bloom bottom sheet. Slides up from the bottom (native-thread spring), drag the handle down
-// or tap outside to close, Android back button closes too.
+// The Bloom bottom sheet. Slides up from the bottom; drag it down, tap outside or press the
+// Android back button to close.
 import { BUD, WORDMARK } from "../assets";
 import { jsHeapMB } from "../memory";
 import { showToast } from "../native";
@@ -10,7 +10,7 @@ import { C } from "../theme";
 import { Spinner } from "./Spinner";
 import { Switch } from "./Switch";
 import { Safe } from "./Safe";
-import { discordIn, discordOut, useTween } from "./tween";
+import { discordIn, discordOut, sheetSpring, useTween } from "./tween";
 
 const ICONS = {
   speed: "Speed",
@@ -25,8 +25,21 @@ export function Sheet(props: { visible: boolean; mode: "menu" | "report"; onClos
 
   // Stay mounted while sliding out.
   const [mounted, setMounted] = R.useState(props.visible);
-  const panel = useTween(height, (y) => ({ transform: [{ translateY: y }] }));
+  // The panel's own height, once laid out; the scrim fades over that distance.
+  const panelH = R.useRef(height * 0.6);
   const scrim = useTween(0, (o) => ({ opacity: o }));
+  const panel = useTween(
+    height,
+    (y) => ({ transform: [{ translateY: y }] }),
+    (y) => scrim.set(Math.max(0, Math.min(1, 1 - y / panelH.current)))
+  );
+  // Set when a downward fling closes the sheet, so it leaves at the finger's speed.
+  const fling = R.useRef(0);
+
+  const gone = () => {
+    setMounted(false);
+    props.onGone?.();
+  };
 
   R.useEffect(() => {
     if (props.visible) {
@@ -34,20 +47,53 @@ export function Sheet(props: { visible: boolean; mode: "menu" | "report"; onClos
       return;
     }
     if (!mounted) return;
-    // Slide down and fade, then unmount.
-    scrim.to(0, 300, discordOut);
-    panel.to(height, 320, discordOut, () => {
-      setMounted(false);
-      props.onGone?.();
-    });
+    if (fling.current > 0) {
+      // Let go mid-drag: carry on at the finger's speed.
+      const v = fling.current;
+      fling.current = 0;
+      panel.spring(panelH.current + 40, v, sheetSpring, gone);
+    } else {
+      // Slide down (button, back key, tap outside).
+      panel.to(panelH.current + 40, 320, discordOut, gone);
+    }
   }, [props.visible]);
 
   R.useEffect(() => {
     if (!mounted || !props.visible) return;
-    // Slide up exactly like Discord's own pages: steady, then easing into place (~310 ms).
-    scrim.to(1, 310, discordIn);
+    // Slide up like Discord's own pages: steady, then easing into place (~310 ms).
     panel.to(0, 310, discordIn);
   }, [mounted, props.visible]);
+
+  // Dragging the sheet down: it follows the finger; let go past a third of the way (or flick)
+  // and it closes, otherwise it springs back. Dragging up stretches a little and springs back.
+  const drag = R.useMemo(() => {
+    const { PanResponder } = rn();
+    if (!PanResponder) return null;
+    let startY = 0;
+    const follow = (dy: number) => (dy >= 0 ? dy : -Math.min(24, Math.sqrt(-dy) * 2.5));
+    return PanResponder.create({
+      // Only take over on a clear vertical drag, so taps and switches still work.
+      onMoveShouldSetPanResponder: (_e: any, g: any) => Math.abs(g.dy) > 6 && Math.abs(g.dy) > Math.abs(g.dx) * 1.2,
+      onMoveShouldSetPanResponderCapture: (_e: any, g: any) => g.dy > 10 && Math.abs(g.dy) > Math.abs(g.dx) * 1.5,
+      onPanResponderGrant: () => {
+        startY = Math.max(0, panel.value.current);
+        report.lastAction = "drag";
+      },
+      onPanResponderMove: (_e: any, g: any) => panel.set(follow(startY + g.dy)),
+      onPanResponderRelease: (_e: any, g: any) => {
+        const y = startY + g.dy;
+        const vy = g.vy * 1000; // px per second
+        if (vy > 900 || (y > panelH.current / 3 && vy > -300)) {
+          fling.current = Math.max(vy, 1400);
+          props.onClose();
+        } else {
+          panel.spring(0, Math.min(0, vy), sheetSpring);
+        }
+      },
+      onPanResponderTerminate: () => panel.spring(0, 0, sheetSpring),
+      onPanResponderTerminationRequest: () => false,
+    });
+  }, []);
 
   // The phone's back button closes the sheet.
   R.useEffect(() => {
@@ -80,6 +126,11 @@ export function Sheet(props: { visible: boolean; mode: "menu" | "report"; onClos
       />
       <View
         ref={panel.ref}
+        {...(drag ? drag.panHandlers : {})}
+        onLayout={(e: any) => {
+          const hgt = e?.nativeEvent?.layout?.height;
+          if (hgt > 0) panelH.current = hgt;
+        }}
         style={[
           {
             position: "absolute",
