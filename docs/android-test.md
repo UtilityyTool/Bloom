@@ -1,8 +1,11 @@
-# Test Bloom on your Android phone (step 1)
+# Test Bloom on your Android phone
 
-This test shows one thing: **Bloom can run inside the real Discord app without root.**
-If it works, you'll see two small pop-ups at the bottom of the screen when Discord opens:
-"Bloom loaded", then "Hello from Bloom 0.1.0" a couple of seconds later.
+**Current test (step 2a): Bloom's real menu inside Discord.**
+If it works, you'll see a "Bloom loaded" pop-up when Discord opens, then a round purple button with
+the Bloom bud near the bottom-right corner. Tap it to open the Bloom menu. Long-press it for the
+Bloom report (send a screenshot of this if anything looks wrong).
+
+The plugin switches move and show a loader, but the plugins don't do anything yet.
 
 For now you build Bloom into Discord by hand with a free tool called LSPatch.
 Later, Bloom Manager will do all of this with one button.
@@ -41,10 +44,17 @@ Later, Bloom Manager will do all of this with one button.
 
 ## Step 4: Check it worked
 
-- You should see **"Bloom loaded"**, then **"Hello from Bloom 0.1.0"**.
+- You should see **"Bloom loaded"**, then the round Bloom button. Tap it: the menu slides up.
+- Drag the little handle down, tap outside, or press back to close it.
+- If you see **"Bloom 0.2.0: no button (...)"**, screenshot it.
 - If you see **"Bloom couldn't start on this Discord version"**, send a screenshot plus your Discord version (Settings, scroll to the bottom).
 - If you see nothing at all, send a screenshot of LSPatch's **Logs** tab, if it has one, and say which Discord version you have.
 
 ## Going back to normal Discord
 
 Uninstall the patched Discord and install Discord again from the Play Store. Nothing else on your phone was changed.
+
+## Updating to a newer test build
+
+Download the new **bloom-loader.apk**, patch Discord again in LSPatch the same way, and install.
+It installs over your patched copy, so you stay logged in.

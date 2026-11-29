@@ -5,8 +5,15 @@
     "moduleResolution": "Bundler",
     "strict": true,
     "noEmit": true,
-    "lib": ["ES2019"],
-    "skipLibCheck": true
+    "lib": [
+      "ES2019"
+    ],
+    "skipLibCheck": true,
+    "jsx": "react",
+    "jsxFactory": "h",
+    "jsxFragmentFactory": "Frag"
   },
-  "include": ["src"]
+  "include": [
+    "src"
+  ]
 }
