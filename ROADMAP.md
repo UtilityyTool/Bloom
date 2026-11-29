@@ -18,6 +18,19 @@ Where the project is and what's next. This is the running to-do list.
 - **Host harness (`crates/host`)** — ties it together: loads a plugin folder, decides its trust level, enforces permissions, runs it, times it. Runnable demo + 4 tests. This is Bloom's brain with the Discord connection stubbed.
 - **Publish-time review (`crates/review`)** — the automated checks a plugin must pass to be Verified: undeclared permissions, escape hatches (eval/localStorage/raw requests), obfuscation, risky combos. Runnable demo + 7 tests.
 
+## Now: Android first, no root
+
+Discord's current Android app is React Native, so Bloom runs as JavaScript inside it and can draw its real Material 3 UI.
+
+1. **Loader + "Hello from Bloom"** (in testing): `android/manager/loader/` + `bundle/`. Built into Discord by hand with LSPatch. Guide: `docs/android-test.md`.
+2. Bloom button in the profile bar and the real menu sheet.
+3. Live memory pill and the Speed page.
+4. First plugin: Clean links.
+5. Bloom Manager does the patching (download, build in, sign, install as its own app) plus updates and repair.
+6. Safe mode, pop-ups, plugin store.
+
+From January 2027, Google's developer verification adds a one-time 24-hour wait to install apps that aren't from a verified developer. We accept that for the patched Discord.
+
 ## Next
 
 - **TypeScript dev loop polish** — make Developer mode watch a plugin folder and hot-reload its built `dist/index.js`.

@@ -1,6 +1,7 @@
-// Top-level build file. The app itself is configured in app/build.gradle.kts.
+// Top-level build file. Bloom Manager is in app/, the piece that goes inside Discord is in loader/.
 plugins {
     id("com.android.application") version "8.13.0" apply false
+    id("com.android.library") version "8.13.0" apply false
     id("org.jetbrains.kotlin.android") version "2.2.20" apply false
     id("org.jetbrains.kotlin.plugin.compose") version "2.2.20" apply false
 }

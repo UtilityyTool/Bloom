@@ -16,3 +16,5 @@ dependencyResolutionManagement {
 
 rootProject.name = "BloomManager"
 include(":app")
+include(":loader")
+include(":xposed-stubs")

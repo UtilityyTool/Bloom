@@ -1,5 +1,7 @@
-# Builds the Bloom Manager Android app on every push and puts the APK on the
-# repo's Releases page under "Test build", so it can be installed straight from a phone.
+# Builds Bloom for Android on every push and puts the APKs on the repo's Releases page
+# under "Test build", so they can be installed straight from a phone.
+#   bloom-manager.apk  the Bloom Manager app
+#   bloom-loader.apk   the piece LSPatch builds into Discord (carries Bloom's bundle inside)
 name: Android test build
 
 on:
@@ -7,6 +9,7 @@ on:
     branches: [main]
     paths:
       - "android/**"
+      - "bundle/**"
       - ".github/workflows/android-manager.yml"
   workflow_dispatch:
 
@@ -20,11 +23,21 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: android/manager
     steps:
       - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Build Bloom's bundle
+        working-directory: bundle
+        run: |
+          npm ci
+          npm run check
+          npm run build
+          mkdir -p ../android/manager/loader/src/main/assets
+          cp dist/bloom.js ../android/manager/loader/src/main/assets/bloom.js
 
       - uses: actions/setup-java@v4
         with:
@@ -33,26 +46,32 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
-      - name: Build the APK
+      - name: Build the APKs
+        working-directory: android/manager
         run: |
           chmod +x gradlew
-          ./gradlew :app:assembleDebug --stacktrace
+          ./gradlew :app:assembleDebug :loader:assembleDebug --stacktrace
           cp app/build/outputs/apk/debug/app-debug.apk "$GITHUB_WORKSPACE/bloom-manager.apk"
+          cp loader/build/outputs/apk/debug/loader-debug.apk "$GITHUB_WORKSPACE/bloom-loader.apk"
+
+      - name: Check the bundle is inside the loader
+        run: unzip -l bloom-loader.apk | grep -E "assets/(bloom\.js|xposed_init)"
 
       - name: Keep a copy on the run page
         uses: actions/upload-artifact@v4
         with:
-          name: bloom-manager
-          path: bloom-manager.apk
+          name: bloom-android
+          path: |
+            bloom-manager.apk
+            bloom-loader.apk
 
       - name: Publish to Releases as "Test build"
-        working-directory: ${{ github.workspace }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release delete test-build --yes --cleanup-tag || true
-          gh release create test-build bloom-manager.apk \
+          gh release create test-build bloom-manager.apk bloom-loader.apk \
             --prerelease \
             --target "$GITHUB_SHA" \
             --title "Test build #${GITHUB_RUN_NUMBER}" \
-            --notes "Automatic test build of Bloom Manager from commit ${GITHUB_SHA::7}. Tap bloom-manager.apk to download and install. It doesn't patch Discord yet."
+            --notes "Automatic test build from commit ${GITHUB_SHA::7}. bloom-loader.apk is what LSPatch builds into Discord (see docs/android-test.md). bloom-manager.apk doesn't patch Discord yet."

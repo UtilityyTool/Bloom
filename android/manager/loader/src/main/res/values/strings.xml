@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Bloom Loader</string>
+    <string name="description">Starts Bloom inside Discord. Build it into Discord with LSPatch.</string>
+    <string-array name="scope">
+        <item>com.discord</item>
+    </string-array>
+</resources>

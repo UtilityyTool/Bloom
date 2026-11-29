@@ -7,10 +7,10 @@
 
 # Bloom
 
-Plugins and extra features for Discord's new native app (Phoenix), on Windows and Android.
-Everything lives in one Material 3 menu, so Discord itself looks the same.
+Plugins and extra features for Discord on Android and Windows, with a lighter, faster Discord as the goal.
+Everything lives in one Material 3 menu, so Discord itself looks the same. Android comes first.
 
-> **Early development.** Nothing here patches Discord yet.
+> **Early development.** The Android loader is being tested now (see [docs/android-test.md](docs/android-test.md)).
 > Client mods go against Discord's Terms of Service. Use at your own risk.
 > Bloom is not made by or affiliated with Discord.
 
@@ -19,6 +19,8 @@ Everything lives in one Material 3 menu, so Discord itself looks the same.
 | Folder | What it is |
 | --- | --- |
 | `android/manager/` | **Bloom Manager**, the Android app that installs and updates Bloom |
+| `android/manager/loader/` | **Bloom Loader**: goes inside Discord (no root, via LSPatch) and starts Bloom's bundle before Discord's own script |
+| `bundle/` | **Bloom's bundle** (TypeScript): the menu, plugins and settings that run inside Discord |
 | `crates/installer/` | Windows setup wizard |
 | `crates/launcher/` | Windows: starts Discord with Bloom loaded |
 | `crates/loader-android/` | Android: the piece added into the Discord app |
@@ -38,11 +40,7 @@ See [ROADMAP.md](ROADMAP.md) for what's done and what's next.
 
 ## Try the Android test build
 
-1. On your phone, open this repo's **Releases** page.
-2. Under **Test build**, tap `bloom-manager.apk` to download it.
-3. Open it and allow installing from your browser if Android asks.
-
-The test build is the Bloom Manager app's look and setup flow only. It does not patch Discord yet.
+Follow [docs/android-test.md](docs/android-test.md). It walks you through building Bloom into Discord with LSPatch, no root needed.
 
 ## Ideas that shape the code
 

@@ -16,3 +16,4 @@ captures/
 # OS
 .DS_Store
 Thumbs.db
+android/manager/loader/src/main/assets/bloom.js

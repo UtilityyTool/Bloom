@@ -1,0 +1,15 @@
+{
+  "name": "bloom-bundle",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Bloom's JavaScript bundle: runs inside Discord's React Native app, before Discord's own code.",
+  "license": "GPL-3.0-only",
+  "scripts": {
+    "build": "esbuild src/index.ts --bundle --format=iife --target=es2019 --outfile=dist/bloom.js",
+    "check": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.0",
+    "typescript": "^5.6.0"
+  }
+}
