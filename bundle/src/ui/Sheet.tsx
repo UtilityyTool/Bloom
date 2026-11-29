@@ -2,9 +2,9 @@
 // Android back button to close.
 import { BUD, WORDMARK } from "../assets";
 import { jsHeapMB } from "../memory";
-import { showToast } from "../native";
+import { copyText, showToast } from "../native";
 import { h, react, rn } from "../react";
-import { report } from "../report";
+import { report, reportText } from "../report";
 import { findExports } from "../metro";
 import { takeBack } from "../back";
 import { C } from "../theme";
@@ -348,6 +348,15 @@ function Home(props: { mem: number | null; query: string; setQuery: (q: string) 
         { label: ICONS.speed, onPress: props.onSpeed, value: mem ? `${mem} MB` : "" },
         { label: ICONS.store, onPress: store, value: "" },
         { label: ICONS.settings, onPress: () => showToast("Settings comes in a later test build."), value: "" },
+        // Temporary, for testing: copies the Bloom report in one tap.
+        {
+          label: "Copy report (test)",
+          onPress: () => {
+            const ok = copyText(reportText((globalThis as any).bloom?.version ?? "?"));
+            showToast(ok ? "Bloom report copied. Paste it to Claude." : "Bloom couldn't copy the report.");
+          },
+          value: "",
+        },
       ].map((row) => (
         <Pressable
           key={row.label}

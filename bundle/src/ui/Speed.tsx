@@ -10,6 +10,7 @@ import { report } from "../report";
 import { C } from "../theme";
 import { Spinner } from "./Spinner";
 import { Switch } from "./Switch";
+import { getSetting, loadSettings, setSetting } from "../storage";
 
 type Opt = { id: string; name: string; desc: string };
 const OPTS: Opt[] = [
@@ -24,11 +25,19 @@ const LIMITS: Array<[string, string]> = [
   ["1000", "1 GB"],
 ];
 
-// Kept for the session until settings are saved on the phone.
+// Saved on the phone (see storage.ts); loaded when Discord starts.
 export const speedSettings: { on: Record<string, boolean>; limit: string } = {
   on: { background: false, guard: false, calm: false, tracking: false },
   limit: "750",
 };
+/** Called once Discord has started (its storage is loaded by then). */
+export function loadSpeedSettings(done?: () => void): void {
+  loadSettings(() => {
+    speedSettings.on = { ...speedSettings.on, ...getSetting("speed.on", {}) };
+    speedSettings.limit = getSetting("speed.limit", speedSettings.limit);
+    done?.();
+  });
+}
 
 export function Speed(props: { onBack: () => void }) {
   const R = react();
@@ -40,6 +49,11 @@ export function Speed(props: { onBack: () => void }) {
   const [freeMsg, setFreeMsg] = R.useState("");
 
   R.useEffect(() => {
+    // In case the page opens before saved settings finished loading.
+    loadSpeedSettings(() => {
+      setOn(speedSettings.on);
+      setLimit(speedSettings.limit);
+    });
     const t = setInterval(() => setHeap(jsHeap()), 1500);
     return () => clearInterval(t);
   }, []);
@@ -47,10 +61,12 @@ export function Speed(props: { onBack: () => void }) {
   const toggle = (id: string) => {
     const next = { ...on, [id]: !on[id] };
     speedSettings.on = next;
+    setSetting("speed.on", next);
     setOn(next);
   };
   const pick = (id: string) => {
     speedSettings.limit = id;
+    setSetting("speed.limit", id);
     setLimit(id);
   };
   const freeUp = () => {
@@ -151,7 +167,7 @@ export function Speed(props: { onBack: () => void }) {
         )}
       </View>
       <Text style={{ color: C.onSurfaceVariant, fontSize: 12, paddingHorizontal: 8, marginTop: 10 }}>
-        Test build: these switches start working in the next updates.
+        Test build: your choices are saved, and the switches start working in the next updates.
       </Text>
     </View>
   );

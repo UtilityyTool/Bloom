@@ -29,6 +29,7 @@ export const report = {
   backHints: "",
   backGuards: 0,
   gcHow: "",
+  storage: "",
   hermesCalls: "",
   openEvents: [] as string[],
   barBorrow: "",

@@ -8,6 +8,7 @@
 
 import { onDiscordStarted, watchMetro } from "./metro";
 import { listenForRenderer, onCommit } from "./renderer";
+import { loadSpeedSettings } from "./ui/Speed";
 import { findBarNow, onScreenUpdate, setBarItem, watchJsx } from "./bar";
 import { barItemElement } from "./ui/BarItem";
 import { copyText, showToast } from "./native";
@@ -16,7 +17,7 @@ import { report, reportText } from "./report";
 import { setBloomLayer, wrapDiscordRoot } from "./root";
 import { BloomLayer } from "./ui/BloomLayer";
 
-export const VERSION = "0.5.0";
+export const VERSION = "0.5.1";
 
 declare const globalThis: Record<string, any>;
 
@@ -32,6 +33,7 @@ wrapDiscordRoot();
 
 onDiscordStarted(() => {
   report.started = true;
+  setTimeout(() => loadSpeedSettings(), 1500);
   setTimeout(checkReanimated, 3000);
   // If Bloom's button didn't appear, say why in one line instead of failing silently.
   setTimeout(() => {
