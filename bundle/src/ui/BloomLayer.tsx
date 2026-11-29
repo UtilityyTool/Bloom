@@ -23,6 +23,8 @@ export function BloomLayer() {
   // How many Bloom items are in Discord's profile bar right now. While there's one, the floating
   // button hides; it comes back on screens without the bar.
   const [barItems, setBarItems] = R.useState(0);
+  // Once Bloom has shown up in the profile bar, the floating button isn't needed anywhere.
+  const [barSeen, setBarSeen] = R.useState(false);
 
   R.useEffect(() => {
     report.uiMounted = true;
@@ -32,7 +34,10 @@ export function BloomLayer() {
       setSheetUp(true);
       setOpen(true);
     });
-    const offBar = on("bar-item", (delta: number) => setBarItems((n: number) => Math.max(0, n + delta)));
+    const offBar = on("bar-item", (delta: number) => {
+      setBarItems((n: number) => Math.max(0, n + delta));
+      if (delta > 0) setBarSeen(true);
+    });
     return () => {
       report.layers -= 1;
       offOpen();
@@ -69,7 +74,7 @@ export function BloomLayer() {
 
   return (
     <View pointerEvents="box-none" style={{ position: "absolute", left: 0, top: 0, right: 0, bottom: 0 }}>
-      {open || sheetUp || barItems > 0 ? null : (
+      {open || sheetUp || barItems > 0 || barSeen ? null : (
       <View
         accessible
         accessibilityRole="button"

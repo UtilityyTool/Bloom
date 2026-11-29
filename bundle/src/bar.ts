@@ -352,9 +352,35 @@ function addItem(children: any): any {
   return Array.isArray(children) ? children.concat([item]) : [children, item];
 }
 
+/**
+ * The bar's buttons each get an icon component, an accessibility label and a press handler. When
+ * Discord builds a group of children where three or more look like that and carry the bar's labels,
+ * that group is the bar. This is a few property checks, and stops for good once the bar is known.
+ */
+function spotGroup(type: any, children: any[]): void {
+  let hits = 0;
+  for (const c of children) {
+    const p = c && c.props;
+    if (p && p.IconComponent && typeof p.onPress === "function" && LABELS.indexOf(p.accessibilityLabel) >= 0) hits++;
+  }
+  if (hits < 3) return;
+  groupType = type;
+  barStyle = "inside";
+  report.bar = "found by itself";
+  emit("bar-found");
+}
+
 function wrapJsx(original: any): any {
   if (typeof original !== "function" || original.__bloom) return original;
   const wrapped = function (this: any, type: any, props: any, key: any) {
+    // Spot the bar by itself the first time Discord builds it, so nobody has to hold anything.
+    if (groupType === null && props && Array.isArray(props.children) && props.children.length >= 3 && props.children.length <= 8) {
+      try {
+        spotGroup(type, props.children);
+      } catch (e) {
+        note(e, "bar spot");
+      }
+    }
     if (
       barStyle !== null &&
       props &&
