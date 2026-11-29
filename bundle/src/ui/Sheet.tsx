@@ -6,10 +6,9 @@ import { showToast } from "../native";
 import { DEFAULT_ON, PLUGINS } from "../plugins";
 import { h, react, rn } from "../react";
 import { report } from "../report";
-import { C, SPRING } from "../theme";
+import { C } from "../theme";
 import { Spinner } from "./Spinner";
 import { Switch } from "./Switch";
-import { useAnimValue } from "./anim";
 import { Safe } from "./Safe";
 
 const ICONS = {
@@ -19,87 +18,42 @@ const ICONS = {
 };
 
 export function Sheet(props: { visible: boolean; mode: "menu" | "report"; onClose: () => void }) {
-  const R = react();
-  const { Modal, View, Pressable, Animated, PanResponder, Dimensions } = rn();
-  const height = screenHeight(Dimensions);
-  const slide = useAnimValue(height);
-  const fade = useAnimValue(0);
-  const animated = !!(slide && fade);
-  const [shown, setShown] = R.useState(false);
-
-  R.useEffect(() => {
-    if (!animated) {
-      // No animation available: just show or hide.
-      setShown(props.visible);
-      return;
-    }
-    if (props.visible) {
-      setShown(true);
-      slide.setValue(height);
-      Animated.parallel([
-        Animated.timing(fade, { toValue: 1, duration: 180, useNativeDriver: true }),
-        Animated.spring(slide, { toValue: 0, useNativeDriver: true, ...SPRING }),
-      ]).start();
-    } else if (shown) {
-      Animated.parallel([
-        Animated.timing(fade, { toValue: 0, duration: 160, useNativeDriver: true }),
-        Animated.timing(slide, { toValue: height, duration: 200, useNativeDriver: true }),
-      ]).start(() => setShown(false));
-    }
-  }, [props.visible]);
-
-  const drag = R.useRef(
-    PanResponder.create({
-      onMoveShouldSetPanResponder: (_e: any, g: any) => g.dy > 6 && Math.abs(g.dy) > Math.abs(g.dx),
-      onPanResponderMove: (_e: any, g: any) => {
-        if (slide && g.dy > 0) slide.setValue(g.dy);
-      },
-      onPanResponderRelease: (_e: any, g: any) => {
-        if (g.dy > 90 || g.vy > 1.2) props.onClose();
-        else if (slide) Animated.spring(slide, { toValue: 0, useNativeDriver: true, ...SPRING }).start();
-      },
-    }),
-  ).current;
-
-  if (!shown && !props.visible) return null;
+  const { Modal, View } = rn();
+  // Discord's copy of React Native's Animated.View fails to draw, so for now the sheet simply
+  // appears and disappears. The slide comes back with Reanimated (see report: reanimated).
+  if (!props.visible) return null;
   report.sheetDrawn += 1;
 
-  // Normally the sheet opens in a Modal (above everything, back button closes it). If this Discord
-  // build has no Modal we can use, it's drawn in Bloom's own full-screen layer instead.
   const body = (
     <View style={{ flex: 1 }}>
       <Safe name="sheet scrim">
-        <Animated.View
+        <View
           accessible
           accessibilityLabel="Close Bloom"
           onStartShouldSetResponder={() => true}
           onResponderRelease={props.onClose}
-          style={{ flex: 1, backgroundColor: C.scrim, opacity: fade ?? 1 }}
+          style={{ flex: 1, backgroundColor: C.scrim }}
         />
       </Safe>
       <Safe name="sheet panel">
-      <Animated.View
-        style={{
-          position: "absolute",
-          left: 0,
-          right: 0,
-          bottom: 0,
-          maxHeight: height * 0.88,
-          backgroundColor: C.surface,
-          borderTopLeftRadius: 28,
-          borderTopRightRadius: 28,
-          paddingHorizontal: 16,
-          paddingBottom: 28,
-          transform: [{ translateY: slide ?? 0 }],
-        }}
-      >
-        <Safe name="drag handle">
-          <View {...drag.panHandlers} style={{ alignItems: "center", paddingTop: 14, paddingBottom: 10 }}>
+        <View
+          style={{
+            position: "absolute",
+            left: 0,
+            right: 0,
+            bottom: 0,
+            backgroundColor: C.surface,
+            borderTopLeftRadius: 28,
+            borderTopRightRadius: 28,
+            paddingHorizontal: 16,
+            paddingBottom: 28,
+          }}
+        >
+          <View style={{ alignItems: "center", paddingTop: 14, paddingBottom: 10 }}>
             <View style={{ width: 32, height: 4, borderRadius: 2, backgroundColor: C.outline }} />
           </View>
-        </Safe>
-        <Safe name="sheet content">{props.mode === "report" ? <Report onBack={props.onClose} /> : <Menu />}</Safe>
-      </Animated.View>
+          <Safe name="sheet content">{props.mode === "report" ? <Report onBack={props.onClose} /> : <Menu />}</Safe>
+        </View>
       </Safe>
     </View>
   );

@@ -9,12 +9,12 @@
 import { onDiscordStarted, watchMetro } from "./metro";
 import { listenForRenderer } from "./renderer";
 import { copyText, showToast } from "./native";
-import { react, rn } from "./react";
+import { checkReanimated, react, rn } from "./react";
 import { report, reportText } from "./report";
 import { setBloomLayer, wrapDiscordRoot } from "./root";
 import { BloomLayer } from "./ui/BloomLayer";
 
-export const VERSION = "0.3.5";
+export const VERSION = "0.3.6";
 
 declare const globalThis: Record<string, any>;
 
@@ -27,6 +27,7 @@ wrapDiscordRoot();
 
 onDiscordStarted(() => {
   report.started = true;
+  setTimeout(checkReanimated, 3000);
   // If Bloom's button didn't appear, say why in one line instead of failing silently.
   setTimeout(() => {
     // Test builds: always say what happened. Only when something went wrong, copy the full

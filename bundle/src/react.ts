@@ -89,6 +89,19 @@ const PIECES: Array<{ name: string; test: (e: any) => boolean; optional?: boolea
   { name: "useAnimatedValue", test: (e) => typeof e === "function" && e.name === "useAnimatedValue", optional: true },
 ];
 
+/** Whether Discord ships Reanimated (smooth, UI-thread animation) that Bloom could use. */
+export function checkReanimated(): void {
+  try {
+    const re = findExports(
+      (e) => typeof e.useSharedValue === "function" && typeof e.useAnimatedStyle === "function" && typeof e.withSpring === "function",
+      true,
+    );
+    report.reanimated = re ? `yes${re.default && re.default.View ? " (with View)" : ""}` : "no";
+  } catch {
+    report.reanimated = "error";
+  }
+}
+
 export function rn(): any {
   if (kit) return kit;
   // Oldest first: React Native's own pieces load early; look-alikes from a second React load later.

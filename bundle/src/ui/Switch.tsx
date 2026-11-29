@@ -1,29 +1,20 @@
 // Material 3 switch, 52 × 32. The thumb grows and slides on the native thread, so it stays smooth
 // even while Discord is busy.
-import { h, react, rn } from "../react";
-import { C, SPRING } from "../theme";
-import { useAnimValue } from "./anim";
+import { h, rn } from "../react";
+import { C } from "../theme";
 
 export function Switch(props: { on: boolean; onToggle: () => void; label: string }) {
-  const R = react();
-  const { Pressable, Animated } = rn();
-  const anim = useAnimValue(props.on ? 1 : 0);
-
-  R.useEffect(() => {
-    if (anim) Animated.spring(anim, { toValue: props.on ? 1 : 0, useNativeDriver: true, ...SPRING }).start();
-  }, [props.on]);
-
-  // Without an animated value the thumb just jumps to its spot.
-  const translateX = anim ? anim.interpolate({ inputRange: [0, 1], outputRange: [2, 22] }) : props.on ? 22 : 2;
-  const scale = anim ? anim.interpolate({ inputRange: [0, 1], outputRange: [16 / 24, 1] }) : props.on ? 1 : 16 / 24;
-
+  const { View } = rn();
+  // Plain Views for now (Discord's Animated.View can't be used); the slide returns with Reanimated.
   return (
-    <Pressable
+    <View
+      accessible
       accessibilityRole="switch"
       accessibilityLabel={props.label}
       accessibilityState={{ checked: props.on }}
-      onPress={props.onToggle}
-      hitSlop={8}
+      onStartShouldSetResponder={() => true}
+      onResponderRelease={props.onToggle}
+      hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
       style={{
         width: 52,
         height: 32,
@@ -34,17 +25,16 @@ export function Switch(props: { on: boolean; onToggle: () => void; label: string
         justifyContent: "center",
       }}
     >
-      <Animated.View
+      <View
         style={{
           position: "absolute",
-          left: 0,
-          width: 24,
-          height: 24,
+          left: props.on ? 22 : 6,
+          width: props.on ? 24 : 16,
+          height: props.on ? 24 : 16,
           borderRadius: 12,
           backgroundColor: props.on ? C.onPrimary : C.outline,
-          transform: [{ translateX }, { scale }],
         }}
       />
-    </Pressable>
+    </View>
   );
 }

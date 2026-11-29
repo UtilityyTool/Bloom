@@ -20,6 +20,7 @@ export const report = {
   sheetDrawn: 0,
   layers: 0,
   animHow: "",
+  reanimated: "",
   pieces: {} as Record<string, string>,
   missing: [] as string[],
   errors: [] as string[],
