@@ -8,6 +8,8 @@ export const report = {
   rootWrapped: false,
   appKey: "",
   uiMounted: false,
+  pieces: {} as Record<string, string>,
+  missing: [] as string[],
   errors: [] as string[],
 };
 

@@ -8,11 +8,12 @@
 
 import { onDiscordStarted, watchMetro } from "./metro";
 import { showToast } from "./native";
+import { react, rn } from "./react";
 import { report } from "./report";
 import { setBloomLayer, wrapDiscordRoot } from "./root";
 import { BloomLayer } from "./ui/BloomLayer";
 
-export const VERSION = "0.2.0";
+export const VERSION = "0.2.1";
 
 declare const globalThis: Record<string, any>;
 
@@ -26,10 +27,23 @@ onDiscordStarted(() => {
   // If Bloom's button didn't appear, say why in one line instead of failing silently.
   setTimeout(() => {
     if (report.uiMounted) return;
+    // Look again now so the message names the real reason.
+    try {
+      react();
+    } catch {
+      // recorded in the report
+    }
+    try {
+      rn();
+    } catch {
+      // recorded in the report
+    }
     const why = !report.rootWrapped
       ? "couldn't find Discord's app root"
-      : !report.react || !report.reactNative
-        ? "couldn't find React Native"
+      : !report.react
+        ? "couldn't find React"
+        : report.missing.length
+          ? `missing ${report.missing.join(", ")}`
         : report.errors[0] ?? "unknown";
     showToast(`Bloom ${VERSION}: no button (${why})`);
   }, 6000);

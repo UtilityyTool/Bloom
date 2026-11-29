@@ -55,8 +55,10 @@ export function Sheet(props: { visible: boolean; mode: "menu" | "report"; onClos
 
   if (!shown && !props.visible) return null;
 
-  return (
-    <Modal visible transparent statusBarTranslucent animationType="none" onRequestClose={props.onClose}>
+  // Normally the sheet opens in a Modal (above everything, back button closes it). If this Discord
+  // build has no Modal we can use, it's drawn in Bloom's own full-screen layer instead.
+  const body = (
+    <View style={{ flex: 1 }}>
       <Animated.View style={{ flex: 1, backgroundColor: C.scrim, opacity: fade }}>
         <Pressable accessibilityLabel="Close Bloom" style={{ flex: 1 }} onPress={props.onClose} />
       </Animated.View>
@@ -80,7 +82,15 @@ export function Sheet(props: { visible: boolean; mode: "menu" | "report"; onClos
         </View>
         {props.mode === "report" ? <Report onBack={props.onClose} /> : <Menu />}
       </Animated.View>
+    </View>
+  );
+
+  return Modal ? (
+    <Modal visible transparent statusBarTranslucent animationType="none" onRequestClose={props.onClose}>
+      {body}
     </Modal>
+  ) : (
+    <View style={{ position: "absolute", left: 0, top: 0, right: 0, bottom: 0 }}>{body}</View>
   );
 }
 
@@ -129,6 +139,7 @@ function Menu() {
         </View>
       </View>
 
+      {TextInput ? (
       <View style={{ flexDirection: "row", alignItems: "center", height: 48, borderRadius: 24, backgroundColor: C.containerHigh, paddingHorizontal: 16 }}>
         <SearchIcon />
         <TextInput
@@ -140,6 +151,7 @@ function Menu() {
           accessibilityLabel="Search plugins and settings"
         />
       </View>
+      ) : null}
 
       <View style={{ flexDirection: "row", justifyContent: "space-between", paddingHorizontal: 4, paddingTop: 16, paddingBottom: 4 }}>
         <Text style={{ color: C.onSurfaceVariant, fontSize: 13, fontWeight: "600" }}>Plugins</Text>
@@ -188,6 +200,7 @@ function Report(props: { onBack: () => void }) {
     ["React Native found", report.reactNative ? "yes" : "no"],
     ["Root wrapped", report.rootWrapped ? `yes (${report.appKey})` : "no"],
     ["Bloom UI drawn", report.uiMounted ? "yes" : "no"],
+    ...Object.keys(report.pieces).map((k) => [k, report.pieces[k]] as [string, string]),
     ["JS heap", `${jsHeapMB() ?? "?"} MB`],
   ];
   return (
