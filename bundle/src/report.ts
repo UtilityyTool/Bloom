@@ -32,6 +32,7 @@ export const report = {
   tracking: "",
   sentryHow: "",
   calm: "",
+  motionGuard: "",
   updateCheck: "",
   loaderInfo: "",
   calmHints: "",

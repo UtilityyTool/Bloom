@@ -17,7 +17,7 @@ type Opt = { id: string; name: string; desc: string };
 const OPTS: Opt[] = [
   { id: "background", name: "Lighter in the background", desc: "Frees memory while Discord is in the background." },
   { id: "guard", name: "Memory guard", desc: "Refreshes Discord if it gets too big while you're away. Never during calls." },
-  { id: "calm", name: "Calmer animations", desc: "Paused for now: it crashed Discord in the last build. Coming back fixed." },
+  { id: "calm", name: "Calmer animations", desc: "Paused for now while it is rebuilt safely." },
   { id: "tracking", name: "Block crash tracking", desc: "Stops Discord sending crash and error reports." },
 ];
 const LIMITS: Array<[string, string]> = [

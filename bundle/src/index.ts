@@ -10,6 +10,7 @@ import { onDiscordStarted, watchMetro } from "./metro";
 import { listenForRenderer, onCommit } from "./renderer";
 import { loadSpeedSettings } from "./ui/Speed";
 import { startUpdateChecks } from "./update";
+import { installGuards } from "./guard";
 import { findBarNow, onScreenUpdate, setBarItem, watchJsx } from "./bar";
 import { barItemElement } from "./ui/BarItem";
 import { copyText, showToast } from "./native";
@@ -18,12 +19,13 @@ import { report, reportText } from "./report";
 import { setBloomLayer, wrapDiscordRoot } from "./root";
 import { BloomLayer } from "./ui/BloomLayer";
 
-export const VERSION = "0.5.5";
+export const VERSION = "0.5.6";
 
 declare const globalThis: Record<string, any>;
 
 globalThis.bloom = { version: VERSION, loadedAt: Date.now(), report, findBarNow };
 
+installGuards();
 listenForRenderer();
 onCommit(onScreenUpdate);
 watchMetro();
