@@ -23,7 +23,11 @@ const MAX_NODES = 1500000;
 // What the probe found.
 let barType: any = null; // the component Discord uses for the bar's container (React Native's View)
 let barStyle: any = null; // a style object that only the bar's container uses
+let groupType: any = null; // when the bar's items sit in a context provider: that context
 let makeItem: (() => any) | null = null;
+
+/** How the bar's own items look, copied so the Bloom item matches them. */
+export const barLook: { item: any; label: any; icon: number } = { item: null, label: null, icon: 24 };
 
 // Every screen root React has updated (Discord draws some screens, like your profile, as their own).
 const roots = new Set<any>();
@@ -65,6 +69,54 @@ export function findBarNow(): string {
 // React fiber tags (React 19).
 const HOST_COMPONENT = 5;
 const HOST_TEXT = 6;
+const CONTEXT_PROVIDER = 10;
+
+/** Merges a React Native style (object, array, nested arrays) into one plain object. */
+function flatten(style: any, into: any = {}): any {
+  if (!style) return into;
+  if (Array.isArray(style)) {
+    for (const s of style) flatten(s, into);
+  } else if (typeof style === "object") {
+    Object.assign(into, style);
+  }
+  return into;
+}
+
+function copyLook(group: any, labelText: any, up: (x: any) => any): void {
+  try {
+    // The first item's outermost view.
+    let host: any = null;
+    const stack = [group.child];
+    while (stack.length && !host) {
+      const f = stack.pop();
+      if (!f) continue;
+      if (f.tag === HOST_COMPONENT) host = f;
+      else for (let c = f.child; c; c = c.sibling) stack.push(c);
+    }
+    if (host) {
+      const item = flatten(host.memoizedProps && host.memoizedProps.style);
+      delete item.position; // never copy absolute placement
+      barLook.item = item;
+      // The icon: the first square box inside that item.
+      const s2 = [host];
+      let seen = 0;
+      while (s2.length && seen++ < 400) {
+        const f = s2.pop();
+        const st = f.tag === HOST_COMPONENT ? flatten(f.memoizedProps && f.memoizedProps.style) : null;
+        if (st && typeof st.width === "number" && st.width === st.height && st.width >= 12 && st.width <= 64) {
+          barLook.icon = st.width;
+          break;
+        }
+        for (let c = f.child; c; c = c.sibling) s2.push(c);
+      }
+    }
+    const textHost = up(labelText);
+    if (textHost && textHost.memoizedProps) barLook.label = flatten(textHost.memoizedProps.style);
+    report.barLook = JSON.stringify(barLook).slice(0, 600);
+  } catch (e) {
+    note(e, "bar look");
+  }
+}
 
 function probe(top: any): string {
   if (!top) return "No screen to search.";
@@ -120,7 +172,22 @@ function probe(top: any): string {
     return "Found the labels, but not together in one bar.";
   }
 
-  // 3. Remember the component that built it, and a style object to recognise it by.
+  // 3. Copy how the bar's own items look: the first item's box, the label's text style and the
+  //    icon size, so the Bloom item matches its neighbours instead of guessing.
+  copyLook(group, found[labels[0]][0], up);
+
+  // 4. If the items sit inside a context provider (React 19 tag 10), add Bloom's item right next to
+  //    them, inside it, so it's laid out exactly like the others.
+  if (group.tag === CONTEXT_PROVIDER && group.type) {
+    groupType = group.type;
+    barStyle = "inside";
+    report.bar = `found (${labels.join(", ")}), inside`;
+    report.barPath = describePath(group, up, 10);
+    emit("bar-found");
+    return "found";
+  }
+
+  // 5. Otherwise remember the component that built the bar's view, and a style object to recognise it by.
   const owner = up(node);
   const props = owner && owner.memoizedProps ? owner.memoizedProps : node.memoizedProps;
   const style = pickStyle(props && props.style);
@@ -208,7 +275,13 @@ function addItem(children: any): any {
 function wrapJsx(original: any): any {
   if (typeof original !== "function" || original.__bloom) return original;
   const wrapped = function (this: any, type: any, props: any, key: any) {
-    if (barStyle !== null && props && props.style && (barType === null || type === barType) && styleHas(props.style, barStyle)) {
+    if (
+      barStyle !== null &&
+      props &&
+      (groupType !== null
+        ? type === groupType && props.children != null
+        : props.style && (barType === null || type === barType) && styleHas(props.style, barStyle))
+    ) {
       try {
         props = { ...props, children: addItem(props.children) };
         report.barInjected += 1;

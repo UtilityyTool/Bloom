@@ -24,6 +24,7 @@ export const report = {
   motion: "",
   bar: "",
   barPath: "",
+  barLook: "",
   barSearched: 0,
   barRoots: 0,
   barCopies: "",

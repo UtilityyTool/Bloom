@@ -5,6 +5,7 @@ import { emit } from "../bus";
 import { copyText, showToast } from "../native";
 import { h, react, rn } from "../react";
 import { report, reportText } from "../report";
+import { barLook } from "../bar";
 import { Safe } from "./Safe";
 
 export function BarItem() {
@@ -43,10 +44,10 @@ export function BarItem() {
         if (!held.current) emit("open", "menu");
       }}
       onResponderTerminate={() => clearTimeout(timer.current)}
-      style={{ flex: 1, alignItems: "center", justifyContent: "center", paddingVertical: 6 }}
+      style={barLook.item ?? { flex: 1, alignItems: "center", justifyContent: "center", paddingVertical: 6 }}
     >
-      <Image source={{ uri: BUD.uri }} style={{ width: 28, height: 28, marginBottom: 4 }} />
-      <Text numberOfLines={1} style={{ color: "#FFFFFF", fontSize: 14, fontWeight: "600" }}>
+      <Image source={{ uri: BUD.uri }} style={{ width: barLook.icon, height: barLook.icon, marginBottom: 4 }} />
+      <Text numberOfLines={1} style={barLook.label ?? { color: "#FFFFFF", fontSize: 14, fontWeight: "600" }}>
         Bloom
       </Text>
     </View>
