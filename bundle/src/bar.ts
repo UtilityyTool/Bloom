@@ -70,20 +70,23 @@ function probe(top: any): string {
   if (!top) return "No screen to search.";
   // 1. Find the label texts.
   const found: Record<string, any[]> = {};
+  // React keeps two copies of each piece (current and previous) and its "up" links can point
+  // into the old copy, so Bloom records each piece's parent itself while walking down.
+  const parentOf = new Map<any, any>();
   const stack = [top];
   const texts: string[] = [];
   let seen = 0;
   while (stack.length && seen < MAX_NODES) {
     const f = stack.pop();
     seen++;
+    for (let c = f.child; c; c = c.sibling) parentOf.set(c, f);
     if (f.tag === HOST_TEXT) {
       const text = typeof f.memoizedProps === "string" ? f.memoizedProps.trim() : "";
       const label = LABELS.find((l) => l.toLowerCase() === text.toLowerCase());
       if (label) (found[label] ||= []).push(f);
       if (text && text.length <= 24 && texts.length < 40 && texts.indexOf(text) < 0) texts.push(text);
     }
-    if (f.sibling) stack.push(f.sibling);
-    if (f.child) stack.push(f.child);
+    for (let c = f.child; c; c = c.sibling) stack.push(c);
   }
   report.barSearched = seen;
   report.barTexts = texts.slice(-20);
@@ -97,10 +100,11 @@ function probe(top: any): string {
   // 2. The bar is the closest view whose separate children hold three or more different labels.
   //    Discord keeps other screens loaded too, so every copy of every label is considered.
   let node: any = null;
+  const up = (x: any) => parentOf.get(x);
   for (const start of labels.flatMap((l) => found[l])) {
-    for (let a = start.return; a; a = a.return) {
-      if (a.tag === HOST_COMPONENT && labelsInSeparateChildren(a, found) >= 3) {
-        if (!node || depthOf(a) > depthOf(node)) node = a;
+    for (let a = up(start); a; a = up(a)) {
+      if (a.tag === HOST_COMPONENT && labelsInSeparateChildren(a, found, up) >= 3) {
+        if (!node || depthOf(a, up) > depthOf(node, up)) node = a;
         break;
       }
     }
@@ -112,7 +116,7 @@ function probe(top: any): string {
   }
 
   // 3. Remember the component that built it, and a style object to recognise it by.
-  const owner = node.return;
+  const owner = up(node);
   const props = owner && owner.memoizedProps ? owner.memoizedProps : node.memoizedProps;
   const style = pickStyle(props && props.style);
   if (!style) {
@@ -122,18 +126,18 @@ function probe(top: any): string {
   barType = owner && owner.memoizedProps ? owner.type : null;
   barStyle = style;
   report.bar = `found (${labels.join(", ")})`;
-  report.barPath = describePath(node);
+  report.barPath = describePath(node, up);
   emit("bar-found");
   return "found";
 }
 
 /** How many different labels sit in different children of `parent`. */
-function labelsInSeparateChildren(parent: any, found: Record<string, any[]>): number {
+function labelsInSeparateChildren(parent: any, found: Record<string, any[]>, up: (x: any) => any): number {
   const used = new Set<string>();
   for (let c = parent.child; c; c = c.sibling) {
     for (const label of Object.keys(found)) {
       if (used.has(label)) continue;
-      if (found[label].some((t) => isInside(t, c))) {
+      if (found[label].some((t) => isInside(t, c, up))) {
         used.add(label);
         break;
       }
@@ -142,14 +146,14 @@ function labelsInSeparateChildren(parent: any, found: Record<string, any[]>): nu
   return used.size;
 }
 
-function depthOf(f: any): number {
+function depthOf(f: any, up: (x: any) => any): number {
   let d = 0;
-  for (let x = f; x; x = x.return) d++;
+  for (let x = f; x; x = up(x)) d++;
   return d;
 }
 
-function isInside(f: any, ancestor: any): boolean {
-  for (let x = f; x; x = x.return) if (x === ancestor) return true;
+function isInside(f: any, ancestor: any, up: (x: any) => any): boolean {
+  for (let x = f; x; x = up(x)) if (x === ancestor) return true;
   return false;
 }
 
@@ -174,9 +178,9 @@ function styleHas(style: any, target: any): boolean {
   return false;
 }
 
-function describePath(node: any): string {
+function describePath(node: any, up: (x: any) => any): string {
   const names: string[] = [];
-  for (let x = node, i = 0; x && i < 8; x = x.return, i++) {
+  for (let x = node, i = 0; x && i < 8; x = up(x), i++) {
     const t = x.type;
     names.push(typeof t === "string" ? t : t?.displayName ?? t?.name ?? String(x.tag));
   }

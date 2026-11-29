@@ -35,8 +35,8 @@ export function Sheet(props: { visible: boolean; mode: "menu" | "report"; onClos
     }
     if (!mounted) return;
     // Slide down and fade, then unmount.
-    scrim.to(0, 240, discordOut);
-    panel.to(height, 260, discordOut, () => {
+    scrim.to(0, 300, discordOut);
+    panel.to(height, 320, discordOut, () => {
       setMounted(false);
       props.onGone?.();
     });
