@@ -6,15 +6,29 @@ import { report } from "../report";
 import { C } from "../theme";
 import { Sheet } from "./Sheet";
 
+// Bloom is added to every screen Discord registers, but only one copy may show its button.
+let owner: object | null = null;
+
 export function BloomLayer() {
   const R = react();
   const { View, Pressable, Image } = rn();
+  const me = R.useRef({}).current;
+  const [mine, setMine] = R.useState(false);
   const [open, setOpen] = R.useState(false);
   const [mode, setMode] = R.useState("menu" as "menu" | "report");
 
   R.useEffect(() => {
-    report.uiMounted = true;
+    if (owner === null) {
+      owner = me;
+      setMine(true);
+      report.uiMounted = true;
+    }
+    return () => {
+      if (owner === me) owner = null;
+    };
   }, []);
+
+  if (!mine) return null;
 
   return (
     <View pointerEvents="box-none" style={{ position: "absolute", left: 0, top: 0, right: 0, bottom: 0 }}>

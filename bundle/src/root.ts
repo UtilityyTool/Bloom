@@ -25,17 +25,27 @@ export function wrapDiscordRoot(): void {
     patched = true;
     const original = registry.registerComponent;
     registry.registerComponent = function (appKey: string, provider: () => any, ...rest: any[]) {
-      // Only the first screen Discord registers is the app itself; others are background tasks.
-      if (report.rootWrapped) return original.call(this, appKey, provider, ...rest);
       try {
-        report.appKey = String(appKey);
-        const wrappedProvider = () => withBloom(provider());
+        const key = String(appKey);
+        if (report.appKeys.length < 12) report.appKeys.push(key);
         report.rootWrapped = true;
+        report.appKey = report.appKey || key;
+        const wrappedProvider = () => withBloom(provider(), key);
         return original.call(this, appKey, wrappedProvider, ...rest);
       } catch (e) {
         note(e, "registerComponent");
         return original.call(this, appKey, provider, ...rest);
       }
+    };
+    // Only for the report: which screens Discord actually starts.
+    const run = registry.runApplication;
+    registry.runApplication = function (appKey: string, ...rest: any[]) {
+      try {
+        if (report.ranKeys.length < 12) report.ranKeys.push(String(appKey));
+      } catch {
+        // ignore
+      }
+      return run.call(this, appKey, ...rest);
     };
   });
 }
@@ -66,12 +76,13 @@ function safeGet(obj: any, key: string): any {
 
 const cache = new WeakMap<any, any>();
 
-function withBloom(DiscordRoot: any): any {
+function withBloom(DiscordRoot: any, key: string): any {
   if (!DiscordRoot) return DiscordRoot;
   const hit = cache.get(DiscordRoot);
   if (hit) return hit;
   function BloomRoot(props: any) {
     const R = react();
+    if (report.renderedKeys.indexOf(key) < 0 && report.renderedKeys.length < 12) report.renderedKeys.push(key);
     const Boundary = boundary();
     return R.createElement(
       R.Fragment,

@@ -13,7 +13,7 @@ import { report } from "./report";
 import { setBloomLayer, wrapDiscordRoot } from "./root";
 import { BloomLayer } from "./ui/BloomLayer";
 
-export const VERSION = "0.2.1";
+export const VERSION = "0.2.2";
 
 declare const globalThis: Record<string, any>;
 
@@ -44,7 +44,8 @@ onDiscordStarted(() => {
         ? "couldn't find React"
         : report.missing.length
           ? `missing ${report.missing.join(", ")}`
-        : report.errors[0] ?? "unknown";
+          : report.errors[0] ??
+            `screens ${report.appKeys.join("/") || "-"}, started ${report.ranKeys.join("/") || "-"}, drawn ${report.renderedKeys.join("/") || "-"}`;
     showToast(`Bloom ${VERSION}: no button (${why})`);
   }, 6000);
 });
