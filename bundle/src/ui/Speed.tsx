@@ -11,13 +11,14 @@ import { C } from "../theme";
 import { Spinner } from "./Spinner";
 import { Switch } from "./Switch";
 import { getSetting, loadSettings, setSetting } from "../storage";
+import { applySpeed } from "../speed";
 
 type Opt = { id: string; name: string; desc: string };
 const OPTS: Opt[] = [
   { id: "background", name: "Lighter in the background", desc: "Frees memory while Discord is in the background." },
   { id: "guard", name: "Memory guard", desc: "Refreshes Discord if it gets too big while you're away. Never during calls." },
   { id: "calm", name: "Calmer animations", desc: "GIFs and animated emoji play when you tap them." },
-  { id: "tracking", name: "Block crash tracking", desc: "Stops Discord sending crash and error reports." },
+  { id: "tracking", name: "Block crash tracking", desc: "Stops Discord sending crash and error reports. Works now." },
 ];
 const LIMITS: Array<[string, string]> = [
   ["500", "500 MB"],
@@ -35,6 +36,7 @@ export function loadSpeedSettings(done?: () => void): void {
   loadSettings(() => {
     speedSettings.on = { ...speedSettings.on, ...getSetting("speed.on", {}) };
     speedSettings.limit = getSetting("speed.limit", speedSettings.limit);
+    applySpeed(speedSettings.on);
     done?.();
   });
 }
@@ -62,6 +64,7 @@ export function Speed(props: { onBack: () => void }) {
     const next = { ...on, [id]: !on[id] };
     speedSettings.on = next;
     setSetting("speed.on", next);
+    applySpeed(next);
     setOn(next);
   };
   const pick = (id: string) => {
@@ -167,7 +170,7 @@ export function Speed(props: { onBack: () => void }) {
         )}
       </View>
       <Text style={{ color: C.onSurfaceVariant, fontSize: 12, paddingHorizontal: 8, marginTop: 10 }}>
-        Test build: your choices are saved, and the switches start working in the next updates.
+        Test build: Block crash tracking works now. The others are saved and start working in the next updates.
       </Text>
     </View>
   );

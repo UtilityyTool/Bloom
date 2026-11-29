@@ -29,6 +29,8 @@ export const report = {
   backHints: "",
   backGuards: 0,
   gcHow: "",
+  tracking: "",
+  calmHints: "",
   storage: "",
   hermesCalls: "",
   openEvents: [] as string[],
