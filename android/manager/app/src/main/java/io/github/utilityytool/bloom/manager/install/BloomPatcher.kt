@@ -57,28 +57,34 @@ class BloomPatcher(private val context: Context) {
         val keystore = File(work, "key.bks")
         context.assets.open("patch-keystore.bks").use { i -> keystore.outputStream().use { i.copyTo(it) } }
 
-        // 2 + 3. Patch and sign.
+        // 2 + 3. Patch and sign, in two passes:
+        //  A. the main APK, with Bloom added and Discord's original signature recorded (Discord
+        //     checks it, so the loader reports the original back);
+        //  B. Discord's extra pieces (split APKs), repacked unchanged and signed to match.
+        //     These don't need the original signature, which a split re-installed earlier may not
+        //     carry in a readable form, so pass B doesn't ask for it.
         onStep(STEP_PATCH, 0f)
-        val apks = input.listFiles()!!.sortedBy { if (it.name == "base.apk") "" else it.name }
-        val spec = PatchSpec.builder()
+        val base = File(input, "base.apk")
+        val splits = input.listFiles()!!.filter { it.name != "base.apk" }.sortedBy { it.name }
+        val key = KeystoreSpec.of(keystore, "123456", "key0", "123456")
+        fun spec(apks: List<File>, out: File, sigBypass: Int) = PatchSpec.builder()
             .apks(apks)
-            .outputDir(output)
+            .outputDir(out)
             .useManager(false) // Bloom is built in ("integrated"), no LSPatch app needed afterwards
             .debuggable(false)
-            .sigBypassLevel(2)
+            .sigBypassLevel(sigBypass)
             .injectDex(false)
             .forceOverwrite(true)
             .verbose(false)
             .modules(listOf(loader))
-            .keystore(KeystoreSpec.of(keystore, "123456", "key0", "123456"))
+            .keystore(key)
             .manifestOverrides(ManifestOverrides.builder().build())
             .build()
-        val logger = object : Logger() {
+        fun logger(from: Float, to: Float) = object : Logger() {
             override fun d(msg: String) = Unit
             override fun i(msg: String) = note(msg)
             override fun e(msg: String) = note("ERROR: $msg")
             override fun stage(stage: Logger.Stage, index: Int, total: Int) {
-                // Each APK goes through reading → … → writing; the writing (signing) part is the slow one.
                 val within = when (stage) {
                     Logger.Stage.READING -> 0.05f
                     Logger.Stage.REWRITING, Logger.Stage.PACKING_SPLIT -> 0.2f
@@ -87,21 +93,37 @@ class BloomPatcher(private val context: Context) {
                     Logger.Stage.WRITING -> 0.5f
                     Logger.Stage.DONE -> 1f
                 }
-                val p = ((index - 1) + within) / total.coerceAtLeast(1)
+                val p = from + (to - from) * (((index - 1) + within) / total.coerceAtLeast(1))
                 onStep(if (stage == Logger.Stage.WRITING || stage == Logger.Stage.SIGNING) STEP_SIGN else STEP_PATCH, p)
             }
         }
-        val produced = try {
-            ApkPatcher(logger, spec).patch()
-        } catch (e: Exception) {
-            // Some installed APKs are packed in a way the engine's zip reader won't accept (seen with
-            // split APKs written by older patchers). Repack every input in a plain, standard way and
-            // try once more before giving up.
-            if (!(e.message ?: "").contains("zip", ignoreCase = true)) throw e
-            note("Repacking inputs after: ${e.message}")
-            apks.forEach { repack(it) }
-            output.listFiles()?.forEach { it.delete() }
-            ApkPatcher(logger, spec).patch()
+
+        // A. Main APK.
+        val outA = File(output, "main").apply { mkdirs() }
+        val main = ApkPatcher(logger(0f, if (splits.isEmpty()) 1f else 0.7f), spec(listOf(base), outA, 2)).patch()
+
+        // B. Splits. The engine treats a lone APK as a main one, so a single split goes in with a
+        //    copy of the main APK whose result is then thrown away.
+        val produced = main.toMutableList()
+        if (splits.isNotEmpty()) {
+            val outB = File(output, "splits").apply { mkdirs() }
+            val inputs = if (splits.size >= 2) splits else listOf(base) + splits
+            var tries = 0
+            while (true) {
+                outB.listFiles()?.forEach { it.delete() }
+                try {
+                    val out = ApkPatcher(logger(0.7f, 1f), spec(inputs, outB, 0)).patch()
+                    produced += out.filter { !it.name.startsWith("base") }
+                    break
+                } catch (e: Exception) {
+                    // A split written by an earlier patch can be packed in a way the engine's zip
+                    // reader won't open. Repack just that file in a standard way and go again.
+                    val bad = Regex("zip file '([^']+)'").find(e.message ?: "")?.groupValues?.get(1)?.let(::File)
+                    if (bad == null || !bad.exists() || bad == base || ++tries > splits.size) throw e
+                    note("Repacking ${bad.name}")
+                    repack(bad)
+                }
+            }
         }
         note("Built ${produced.size} file(s)")
         onStep(STEP_SIGN, 1f)
