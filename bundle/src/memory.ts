@@ -4,7 +4,7 @@
 // so it comes from the loader in a later update.
 
 import { report } from "./report";
-import { loaderCommand } from "./native";
+import { loaderCommand, nativeModule } from "./native";
 import { findExports } from "./metro";
 
 declare const globalThis: Record<string, any>;
@@ -102,15 +102,41 @@ function subscribe(): void {
   report.appMemoryListeners = n;
 }
 
+let poll: any = null;
+let lastText = "";
+
+/** Reads the loader's newest reading from the toast feature's constants (loader 0.5.1+). */
+function pollOnce(): void {
+  try {
+    const c = nativeModule("ToastAndroid")?.getConstants?.();
+    const text = c && typeof c.bloom === "string" ? c.bloom : "";
+    report.appMemoryHow = c ? (c.bloomLoader ? "constants" : "constants without loader data") : "no constants";
+    if (text && text !== lastText) {
+      lastText = text;
+      onReading(text);
+    }
+  } catch (e) {
+    report.appMemoryHow = "poll failed";
+  }
+}
+
 /** Starts live readings (every 3 s) while something shows them; returns a stop function. */
 export function watchAppMemory(onChange: () => void): () => void {
   subscribe();
   listeners.push(onChange);
   wanted++;
-  if (wanted === 1) loaderCommand("mem-on", "mem");
+  if (wanted === 1) {
+    loaderCommand("mem-on", "mem");
+    poll = setInterval(pollOnce, 3000);
+    setTimeout(pollOnce, 500);
+  }
   return () => {
     listeners = listeners.filter((f) => f !== onChange);
     wanted = Math.max(0, wanted - 1);
-    if (wanted === 0) loaderCommand("mem-off", "mem");
+    if (wanted === 0) {
+      loaderCommand("mem-off", "mem");
+      clearInterval(poll);
+      poll = null;
+    }
   };
 }

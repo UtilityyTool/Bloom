@@ -36,6 +36,11 @@ internal object SpeedService {
     private var lastGuard = ""
     private var emit: ((String, String) -> Unit)? = null
 
+    /** The newest memory reading as JSON, handed to Bloom when it asks (see BloomLoader's constants hook). */
+    @Volatile
+    var latestJson: String = ""
+        private set
+
     private val prefs get() = app?.getSharedPreferences("bloom_speed", Context.MODE_PRIVATE)
 
     fun start(application: Application, emitter: (String, String) -> Unit) {
@@ -109,6 +114,7 @@ internal object SpeedService {
         val json = "{\"total\":${m.totalPss / 1024},\"java\":${stat("summary.java-heap")},\"native\":${stat("summary.native-heap")}," +
             "\"graphics\":${stat("summary.graphics")},\"code\":${stat("summary.code")},\"stack\":${stat("summary.stack")}," +
             "\"lighter\":\"$lastLighter\",\"guard\":\"$lastGuard\"}"
+        latestJson = json
         try {
             emit?.invoke("bloomMemory", json)
         } catch (t: Throwable) {

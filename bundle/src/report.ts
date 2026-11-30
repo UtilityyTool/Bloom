@@ -34,6 +34,7 @@ export const report = {
   calm: "",
   appMemory: "",
   appMemoryListeners: 0,
+  appMemoryHow: "",
   motionGuard: "",
   updateCheck: "",
   loaderInfo: "",

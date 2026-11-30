@@ -10,6 +10,7 @@ import { findExports, onDiscordStarted, onModuleLoaded } from "./metro";
 import { note, report } from "./report";
 
 let sawBoolean = false;
+let guardedCount = 0;
 
 function fixValue(v: any): any {
   if (typeof v === "boolean") {
@@ -41,7 +42,8 @@ function guardExports(exp: any): void {
         else if (desc && desc.configurable) Object.defineProperty(target, name, { configurable: true, enumerable: !!desc.enumerable, writable: true, value: guarded });
         else if (!desc) target[name] = guarded;
         else continue;
-        report.motionGuard = (report.motionGuard ? report.motionGuard + ", " : "") + name;
+        guardedCount++;
+        report.motionGuard = `${guardedCount} guarded`;
       }
     }
   } catch (e) {

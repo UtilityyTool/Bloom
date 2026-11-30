@@ -226,6 +226,33 @@ class BloomLoader : IXposedHookZygoteInit, IXposedHookLoadPackage {
                     n++
                 }
             }
+            // The way back: Bloom reads the toast feature's constants, and the loader adds its
+            // newest readings to them under "bloom". Reading constants is instant for Bloom.
+            val answer = object : XC_MethodHook() {
+                override fun afterHookedMethod(param: MethodHookParam) {
+                    val base = param.result as? Map<*, *> ?: return
+                    val out = HashMap<String, Any?>()
+                    for ((k, v) in base) if (k is String) out[k] = v
+                    out["bloom"] = SpeedService.latestJson
+                    out["bloomLoader"] = Health.LOADER_VERSION
+                    param.result = out
+                }
+            }
+            var c = 0
+            var cls: Class<*>? = toast
+            while (cls != null && cls != Any::class.java) {
+                for (m in cls.declaredMethods) {
+                    if ((m.name == "getTypedExportedConstants" || m.name == "getConstants") && m.parameterTypes.isEmpty() && Map::class.java.isAssignableFrom(m.returnType)) {
+                        try {
+                            XposedBridge.hookMethod(m, answer)
+                            c++
+                        } catch (_: Throwable) {
+                        }
+                    }
+                }
+                cls = cls.superclass
+            }
+            log("Answering through constants ($c)")
             log("Listening for Bloom commands ($n)")
         } catch (t: Throwable) {
             log("Couldn't listen for Bloom commands", t)
@@ -485,7 +512,7 @@ private class Health(private val dir: File, private val buildId: String) {
     }
 
     companion object {
-        const val LOADER_VERSION = "0.5.0"
+        const val LOADER_VERSION = "0.5.1"
         const val MAX_STRIKES = 3
     }
 }
