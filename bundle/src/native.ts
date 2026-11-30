@@ -52,3 +52,23 @@ export function copyText(text: string): boolean {
   }
   return false;
 }
+
+/** What the loader inside Discord's app can do (set by loaders from 0.4.0 on). */
+export function loaderCan(cmd: string): boolean {
+  const cmds = (globalThis as any).__bloomEnv?.commands;
+  return Array.isArray(cmds) && cmds.indexOf(cmd) >= 0;
+}
+
+/**
+ * Sends a command to Bloom's loader. It travels as an invisible toast message that the loader
+ * catches and never shows. Returns false if this loader doesn't know the command.
+ */
+export function loaderCommand(cmd: string, needs: string = cmd.split(/[:-]/)[0]): boolean {
+  if (!loaderCan(needs)) return false;
+  try {
+    nativeModule("ToastAndroid")?.show("\u0001bloom:" + cmd, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}

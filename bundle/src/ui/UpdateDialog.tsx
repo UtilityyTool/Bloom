@@ -67,14 +67,18 @@ export function UpdateDialog() {
             </View>
           </View>
         ) : (
-          <View style={{ flexDirection: "row", justifyContent: "flex-end", marginTop: 24 }}>
-            <Pressable onPress={later} accessibilityRole="button" style={{ height: 40, paddingHorizontal: 16, borderRadius: 20, justifyContent: "center" }}>
+          <View style={{ flexDirection: "row", marginTop: 24 }}>
+            <Pressable
+              onPress={later}
+              accessibilityRole="button"
+              style={{ flex: 1, height: 48, borderRadius: 24, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: C.outline }}
+            >
               <Text style={{ color: C.primary, fontSize: 15, fontWeight: "700" }}>Later</Text>
             </Pressable>
             <Pressable
               onPress={updateNow}
               accessibilityRole="button"
-              style={{ height: 40, paddingHorizontal: 20, borderRadius: 20, justifyContent: "center", backgroundColor: C.primary, marginLeft: 8 }}
+              style={{ flex: 1, height: 48, borderRadius: 24, alignItems: "center", justifyContent: "center", backgroundColor: C.primary, marginLeft: 12 }}
             >
               <Text style={{ color: C.onPrimary, fontSize: 15, fontWeight: "700" }}>Update now</Text>
             </Pressable>

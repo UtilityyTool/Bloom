@@ -4,7 +4,8 @@
 // own JavaScript as well as Bloom's. The whole app's memory (images, video, graphics) needs a
 // reading from Android itself, which comes with the next loader update. The switches are laid out
 // and remembered for this session; each one gets wired up in the following test builds.
-import { jsHeap, tryFreeMemory } from "../memory";
+import { appMemory, jsHeap, tryFreeMemory, watchAppMemory } from "../memory";
+import { loaderCan } from "../native";
 import { h, react, rn } from "../react";
 import { report } from "../report";
 import { C } from "../theme";
@@ -36,7 +37,7 @@ export function loadSpeedSettings(done?: () => void): void {
   loadSettings(() => {
     speedSettings.on = { ...speedSettings.on, ...getSetting("speed.on", {}) };
     speedSettings.limit = getSetting("speed.limit", speedSettings.limit);
-    applySpeed(speedSettings.on);
+    applySpeed(speedSettings.on, speedSettings.limit);
     done?.();
   });
 }
@@ -49,6 +50,11 @@ export function Speed(props: { onBack: () => void }) {
   const [limit, setLimit] = R.useState(speedSettings.limit);
   const [freeing, setFreeing] = R.useState(false);
   const [freeMsg, setFreeMsg] = R.useState("");
+
+  const [, setMemTick] = R.useState(0);
+  R.useEffect(() => watchAppMemory(() => setMemTick((n: number) => n + 1)), []);
+  const app = appMemory.latest;
+  const hasLoaderSpeed = loaderCan("set");
 
   R.useEffect(() => {
     // In case the page opens before saved settings finished loading.
@@ -64,12 +70,13 @@ export function Speed(props: { onBack: () => void }) {
     const next = { ...on, [id]: !on[id] };
     speedSettings.on = next;
     setSetting("speed.on", next);
-    applySpeed(next);
+    applySpeed(next, speedSettings.limit);
     setOn(next);
   };
   const pick = (id: string) => {
     speedSettings.limit = id;
     setSetting("speed.limit", id);
+    applySpeed(speedSettings.on, id);
     setLimit(id);
   };
   const freeUp = () => {
@@ -106,19 +113,53 @@ export function Speed(props: { onBack: () => void }) {
 
       {/* Memory card */}
       <View style={{ backgroundColor: C.container, borderRadius: 24, paddingVertical: 18, paddingHorizontal: 20 }}>
-        <Text style={{ color: C.onSurfaceVariant, fontSize: 13, fontWeight: "600" }}>Discord's JavaScript is using</Text>
+        <Text style={{ color: C.onSurfaceVariant, fontSize: 13, fontWeight: "600" }}>{app ? "Discord is using" : "Discord's JavaScript is using"}</Text>
         <Text style={{ color: C.onSurface, fontSize: 40, fontWeight: "800", marginTop: 2, marginBottom: 12 }}>
-          {used != null ? `${used} MB` : "—"}
+          {app ? `${app.total} MB` : used != null ? `${used} MB` : "—"}
         </Text>
-        <View style={{ height: 10, borderRadius: 5, backgroundColor: C.secondaryContainer, overflow: "hidden" }}>
-          <View style={{ height: 10, width: `${pct}%`, borderRadius: 5, backgroundColor: C.primary }} />
-        </View>
-        <Text style={{ color: C.onSurfaceVariant, fontSize: 12, marginTop: 8 }}>
-          {heap ? `${heap.usedMB} MB in use of ${heap.reservedMB} MB set aside.` : "Bloom can't read memory on this phone yet."}
-        </Text>
-        <Text style={{ color: C.onSurfaceVariant, fontSize: 12, marginTop: 4 }}>
-          The whole app's memory (images, video, graphics) shows here after the next loader update.
-        </Text>
+        {app ? (
+          <View>
+            {/* One bar split into what the memory is used for. */}
+            <View style={{ height: 10, borderRadius: 5, backgroundColor: C.secondaryContainer, overflow: "hidden", flexDirection: "row" }}>
+              {[
+                [app.java, C.primary],
+                [app.native, "#B69DF8"],
+                [app.graphics, "#EFB8C8"],
+                [app.code, "#A6D396"],
+              ].map(([mb, color]: any, i: number) => (
+                <View key={i} style={{ height: 10, width: `${Math.max(0, Math.min(100, (mb / Math.max(1, app.total)) * 100))}%`, backgroundColor: color }} />
+              ))}
+            </View>
+            <View style={{ flexDirection: "row", flexWrap: "wrap", marginTop: 10 }}>
+              {[
+                ["App data", app.java, C.primary],
+                ["Engine", app.native, "#B69DF8"],
+                ["Images & graphics", app.graphics, "#EFB8C8"],
+                ["Code", app.code, "#A6D396"],
+              ].map(([label, mb, color]: any) => (
+                <View key={label} style={{ flexDirection: "row", alignItems: "center", marginRight: 14, marginBottom: 4 }}>
+                  <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: color, marginRight: 6 }} />
+                  <Text style={{ color: C.onSurfaceVariant, fontSize: 12 }}>{`${label} ${mb} MB`}</Text>
+                </View>
+              ))}
+            </View>
+            <Text style={{ color: C.onSurfaceVariant, fontSize: 12, marginTop: 4 }}>
+              {`Bloom and Discord's code: ${used ?? "?"} MB of that. Updates every 3 seconds.`}
+            </Text>
+          </View>
+        ) : (
+          <View>
+            <View style={{ height: 10, borderRadius: 5, backgroundColor: C.secondaryContainer, overflow: "hidden" }}>
+              <View style={{ height: 10, width: `${pct}%`, borderRadius: 5, backgroundColor: C.primary }} />
+            </View>
+            <Text style={{ color: C.onSurfaceVariant, fontSize: 12, marginTop: 8 }}>
+              {heap ? `${heap.usedMB} MB in use of ${heap.reservedMB} MB set aside.` : "Bloom can't read memory on this phone yet."}
+            </Text>
+            <Text style={{ color: C.onSurfaceVariant, fontSize: 12, marginTop: 4 }}>
+              {hasLoaderSpeed ? "Reading the whole app's memory…" : "Repair Bloom in Bloom Manager to see the whole app's memory here."}
+            </Text>
+          </View>
+        )}
       </View>
 
       {/* Free up memory */}
@@ -170,7 +211,9 @@ export function Speed(props: { onBack: () => void }) {
         )}
       </View>
       <Text style={{ color: C.onSurfaceVariant, fontSize: 12, paddingHorizontal: 8, marginTop: 10 }}>
-        Test build: Block crash tracking works now. The others come in the next updates.
+        {hasLoaderSpeed
+          ? `Test build: everything works except Calmer animations, which is being rebuilt.${app && app.lighter ? " Last background clean-up: " + app.lighter + "." : ""}${app && app.guard ? " Memory guard: " + app.guard + "." : ""}`
+          : "Test build: repair Bloom in Bloom Manager once to turn on Lighter in the background and Memory guard."}
       </Text>
     </View>
   );

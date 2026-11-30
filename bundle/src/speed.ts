@@ -7,6 +7,7 @@
 // Calmer animations: turns on Discord's own Reduce Motion mode, which also stops animated emoji.
 
 import { findExports } from "./metro";
+import { loaderCommand } from "./native";
 import { note, report } from "./report";
 
 let sentryClient: any = null;
@@ -166,8 +167,12 @@ export function lookForAnimationSettings(): void {
 }
 
 /** Applies every switch from its saved position. */
-export function applySpeed(on: Record<string, boolean>): void {
+export function applySpeed(on: Record<string, boolean>, limit?: string): void {
   blockCrashTracking(!!on.tracking);
+  // These two run in the loader (it watches Discord going to the background).
+  loaderCommand("set:background=" + (on.background ? "1" : "0"), "set");
+  loaderCommand("set:guard=" + (on.guard ? "1" : "0"), "set");
+  if (limit) loaderCommand("set:limit=" + limit, "set");
   calmAnimations(!!on.calm);
   lookForAnimationSettings();
 }

@@ -1,7 +1,7 @@
 // The Bloom bottom sheet. Slides up from the bottom; drag it down, tap outside or press the
 // Android back button to close.
 import { BUD, WORDMARK } from "../assets";
-import { jsHeapMB } from "../memory";
+import { appMemory, jsHeapMB, watchAppMemory } from "../memory";
 import { copyText, showToast } from "../native";
 import { h, react, rn } from "../react";
 import { report, reportText } from "../report";
@@ -242,7 +242,8 @@ function Menu() {
   const slide = useTween(0, (v: number) => ({ opacity: 1 - v, transform: [{ translateX: v * 40 }] }));
 
   R.useEffect(() => {
-    const t = setInterval(() => setMem(jsHeapMB()), 2000);
+    const t = setInterval(() => setMem(appMemory.latest ? appMemory.latest.total : jsHeapMB()), 2000);
+    const stopMem = watchAppMemory(() => setMem(appMemory.latest ? appMemory.latest.total : jsHeapMB()));
     checkForUpdate(); // at most every ten minutes
     try {
       const hi = (globalThis as any).HermesInternal;
@@ -250,7 +251,10 @@ function Menu() {
     } catch {
       // ignore
     }
-    return () => clearInterval(t);
+    return () => {
+      clearInterval(t);
+      stopMem();
+    };
   }, []);
 
   const go = (next: "home" | "speed") => {
@@ -298,7 +302,7 @@ function Home(props: { mem: number | null; query: string; setQuery: (q: string) 
         <View style={{ flex: 1 }} />
         <Pressable
           onPress={props.onSpeed}
-          accessibilityLabel={mem ? `Discord's JavaScript is using ${mem} megabytes. Opens Speed.` : "Bloom is working"}
+          accessibilityLabel={mem ? `Discord is using ${mem} megabytes. Opens Speed.` : "Bloom is working"}
           style={{ flexDirection: "row", alignItems: "center", height: 32, paddingLeft: 10, paddingRight: 12, borderRadius: 16, backgroundColor: C.primaryContainer }}
         >
           <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: C.success, marginRight: 6 }} />

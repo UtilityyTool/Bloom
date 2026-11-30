@@ -31,6 +31,7 @@ class BloomLoader : IXposedHookZygoteInit, IXposedHookLoadPackage {
 
     override fun handleLoadPackage(lpparam: XC_LoadPackage.LoadPackageParam) {
         if (lpparam.packageName != DISCORD_PACKAGE || !lpparam.isFirstApplication) return
+        instance = this
         log("Discord is starting (${lpparam.processName})")
 
         val bloomDir = File(lpparam.appInfo.dataDir, "cache/bloom")
@@ -130,6 +131,7 @@ class BloomLoader : IXposedHookZygoteInit, IXposedHookLoadPackage {
             runFile.invoke(delegate, script.absolutePath, script.absolutePath)
         }
         injectedOnce = true
+        currentApplication()?.let { app -> SpeedService.start(app) { name, data -> emitToJs(name, data) } }
         currentApplication()?.let { Health(File(it.cacheDir, "bloom"), "").recordCrashes() }
         log("Bloom bundle started (${bundle.length()} bytes)")
         toastLater("Bloom loaded")
@@ -185,7 +187,7 @@ class BloomLoader : IXposedHookZygoteInit, IXposedHookLoadPackage {
      * then the bundle itself. Returns null (and the plain bundle is run) if writing fails.
      */
     private fun withEnvironment(bundle: File): File? = try {
-        val env = "globalThis.__bloomEnv={loader:\"${Health.LOADER_VERSION}\",commands:[\"update\",\"reload\"],bundle:\"$bundleSource\"};"
+        val env = "globalThis.__bloomEnv={loader:\"${Health.LOADER_VERSION}\",commands:[\"update\",\"reload\",\"mem\",\"set\"],bundle:\"$bundleSource\"};"
         val run = File(bundle.parentFile, "run.js")
         run.outputStream().use { o ->
             o.write("${RemoteBundle.MARKER}\n$env\n".toByteArray())
@@ -241,14 +243,34 @@ class BloomLoader : IXposedHookZygoteInit, IXposedHookLoadPackage {
                 }
             }, "bloom-update").apply { isDaemon = true }.start()
             "reload" -> Handler(Looper.getMainLooper()).post { reloadDiscord("Bloom reload") }
+            else -> if (!SpeedService.command(cmd)) log("Unknown command: $cmd")
         }
+    }
+
+    /** Sends an event to Bloom's JavaScript (it listens with DeviceEventEmitter). */
+    private fun emitToJs(name: String, data: String) {
+        val app = currentApplication() ?: return
+        val ctx = runCatching {
+            val host = app.javaClass.getMethod("getReactHost").invoke(app)
+            host?.javaClass?.getMethod("getCurrentReactContext")?.invoke(host)
+        }.getOrNull() ?: runCatching {
+            val rnHost = app.javaClass.getMethod("getReactNativeHost").invoke(app)
+            val manager = rnHost?.javaClass?.getMethod("getReactInstanceManager")?.invoke(rnHost)
+            manager?.javaClass?.getMethod("getCurrentReactContext")?.invoke(manager)
+        }.getOrNull() ?: return
+        val emit = generateSequence(ctx.javaClass as Class<*>?) { it.superclass }
+            .flatMap { it.declaredMethods.asSequence() }
+            .firstOrNull { it.name == "emitDeviceEvent" && it.parameterTypes.size == 2 && it.parameterTypes[0] == String::class.java }
+            ?: return
+        emit.isAccessible = true
+        emit.invoke(ctx, name, data)
     }
 
     /**
      * Reloads Discord's screens (its JavaScript) without closing the app, so the new Bloom runs.
      * Falls back to asking the user to reopen Discord.
      */
-    private fun reloadDiscord(reason: String) {
+    fun reloadDiscord(reason: String) {
         val app = currentApplication()
         val done = app != null && (
             runCatching {
@@ -263,8 +285,12 @@ class BloomLoader : IXposedHookZygoteInit, IXposedHookLoadPackage {
                     true
                 }.getOrElse { false }
             )
-        if (done) toastLater("Bloom updated", delay = 300)
-        else toastLater("Bloom updated. Close and reopen Discord to finish.", long = true, delay = 0)
+        val isUpdate = reason == "Bloom updated"
+        if (done) {
+            if (isUpdate) toastLater("Bloom updated", delay = 300)
+        } else if (isUpdate) {
+            toastLater("Bloom updated. Close and reopen Discord to finish.", long = true, delay = 0)
+        }
     }
 
     private fun readBundleFromModule(): ByteArray? {
@@ -348,6 +374,14 @@ class BloomLoader : IXposedHookZygoteInit, IXposedHookLoadPackage {
         private var bundleSource = "built-in"
 
         private const val COMMAND_PREFIX = "\u0001bloom:"
+
+        @Volatile
+        private var instance: BloomLoader? = null
+
+        /** For the memory guard: reload Discord's screens. */
+        fun reloadFromService(reason: String) {
+            instance?.reloadDiscord(reason)
+        }
 
         /** The VERSION = "x.y.z" line inside a bundle file. */
         fun versionOf(f: File): String = try {
@@ -451,7 +485,7 @@ private class Health(private val dir: File, private val buildId: String) {
     }
 
     companion object {
-        const val LOADER_VERSION = "0.4.2"
+        const val LOADER_VERSION = "0.5.0"
         const val MAX_STRIKES = 3
     }
 }

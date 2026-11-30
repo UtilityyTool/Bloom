@@ -4,6 +4,8 @@
 // so it comes from the loader in a later update.
 
 import { report } from "./report";
+import { loaderCommand } from "./native";
+import { findExports } from "./metro";
 
 declare const globalThis: Record<string, any>;
 
@@ -59,4 +61,56 @@ export function tryFreeMemory(): string {
   if (!before || !after) return "Done";
   const freed = before.usedMB - after.usedMB;
   return freed > 0 ? `Freed ${freed} MB` : "Nothing left to free";
+}
+
+// ---- Whole-app memory (from Bloom's loader, 0.5.0 and newer) ----
+
+
+export type AppMemory = { total: number; java: number; native: number; graphics: number; code: number; stack: number; lighter: string; guard: string };
+
+export const appMemory: { latest: AppMemory | null } = { latest: null };
+let listeners: Array<() => void> = [];
+let wanted = 0;
+let subscribed = false;
+
+function onReading(text: string): void {
+  try {
+    appMemory.latest = typeof text === "string" ? JSON.parse(text) : text;
+    report.appMemory = `${appMemory.latest?.total} MB`;
+    for (const fn of listeners.slice()) fn();
+  } catch {
+    // ignore a bad reading
+  }
+}
+
+/** Listens on every loaded copy of React Native's device event emitter (Discord may ship two). */
+function subscribe(): void {
+  if (subscribed) return;
+  let n = 0;
+  findExports((e: any) => {
+    if (typeof e.addListener === "function" && typeof e.emit === "function" && typeof e.removeAllListeners === "function" && typeof e.listenerCount === "function") {
+      try {
+        e.addListener("bloomMemory", onReading);
+        n++;
+      } catch {
+        // skip this one
+      }
+    }
+    return false;
+  });
+  subscribed = n > 0;
+  report.appMemoryListeners = n;
+}
+
+/** Starts live readings (every 3 s) while something shows them; returns a stop function. */
+export function watchAppMemory(onChange: () => void): () => void {
+  subscribe();
+  listeners.push(onChange);
+  wanted++;
+  if (wanted === 1) loaderCommand("mem-on", "mem");
+  return () => {
+    listeners = listeners.filter((f) => f !== onChange);
+    wanted = Math.max(0, wanted - 1);
+    if (wanted === 0) loaderCommand("mem-off", "mem");
+  };
 }
