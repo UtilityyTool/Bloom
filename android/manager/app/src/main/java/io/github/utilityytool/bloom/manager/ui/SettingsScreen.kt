@@ -42,7 +42,10 @@ private const val REPO = "https://github.com/UtilityyTool/Bloom"
 @Composable
 fun SettingsScreen(state: AppState, onBack: () -> Unit, onCheckUpdates: () -> Unit) {
     val context = LocalContext.current
-    val version = runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "?"
+    val version = runCatching {
+        val name = context.packageManager.getPackageInfo(context.packageName, 0).versionName
+        "$name · build ${io.github.utilityytool.bloom.manager.data.installedVersionCode(context)}"
+    }.getOrNull() ?: "?"
     val discord = readDiscord(context)
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 24.dp)) {
