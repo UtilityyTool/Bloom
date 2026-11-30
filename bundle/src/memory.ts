@@ -66,7 +66,11 @@ export function tryFreeMemory(): string {
 // ---- Whole-app memory (from Bloom's loader, 0.5.0 and newer) ----
 
 
-export type AppMemory = { total: number; java: number; native: number; graphics: number; code: number; stack: number; lighter: string; guard: string };
+export type AppMemory = {
+  total: number; java: number; native: number; graphics: number; code: number; stack: number;
+  other?: number; system?: number; swap?: number;
+  lighter: string; lighterFreed?: number; lighterAt?: number; guard: string;
+};
 
 export const appMemory: { latest: AppMemory | null } = { latest: null };
 let listeners: Array<() => void> = [];
@@ -139,4 +143,28 @@ export function watchAppMemory(onChange: () => void): () => void {
       poll = null;
     }
   };
+}
+
+/**
+ * "Free up memory now" with loader 0.5.2+: asks the loader for the full clean-up and waits for its
+ * result (up to 8 seconds). Calls back with a short message for the button.
+ */
+export function freeUpNow(done: (message: string) => void): boolean {
+  if (!loaderCommand("lighten-now", "lighten")) return false;
+  const since = appMemory.latest?.lighterAt ?? 0;
+  let finished = false;
+  const finish = (msg: string) => {
+    if (finished) return;
+    finished = true;
+    stop();
+    done(msg);
+  };
+  const stop = watchAppMemory(() => {
+    const m = appMemory.latest;
+    if (m && (m.lighterAt ?? 0) > since) {
+      finish(m.lighterFreed && m.lighterFreed > 0 ? `Freed ${m.lighterFreed} MB` : "Already as light as it gets");
+    }
+  });
+  setTimeout(() => finish("Done"), 8000);
+  return true;
 }

@@ -4,7 +4,7 @@
 // own JavaScript as well as Bloom's. The whole app's memory (images, video, graphics) needs a
 // reading from Android itself, which comes with the next loader update. The switches are laid out
 // and remembered for this session; each one gets wired up in the following test builds.
-import { appMemory, jsHeap, tryFreeMemory, watchAppMemory } from "../memory";
+import { appMemory, freeUpNow, jsHeap, tryFreeMemory, watchAppMemory } from "../memory";
 import { loaderCan } from "../native";
 import { h, react, rn } from "../react";
 import { report } from "../report";
@@ -83,7 +83,14 @@ export function Speed(props: { onBack: () => void }) {
     if (freeing) return;
     setFreeing(true);
     setFreeMsg("");
-    // Give the spinner a frame to show before the (short) clean-up pause.
+    // Loader 0.5.2+: the full clean-up (image caches, Android's memory clean-up).
+    const viaLoader = freeUpNow((msg) => {
+      setHeap(jsHeap());
+      setFreeing(false);
+      setFreeMsg(msg);
+    });
+    if (viaLoader) return;
+    // Older loader: give the spinner a frame to show before the (short) clean-up pause.
     setTimeout(() => {
       const result = tryFreeMemory();
       setHeap(jsHeap());
@@ -126,6 +133,8 @@ export function Speed(props: { onBack: () => void }) {
                 [app.native, "#B69DF8"],
                 [app.graphics, "#EFB8C8"],
                 [app.code, "#A6D396"],
+                [app.other ?? 0, "#F2B8B5"],
+                [app.system ?? 0, "#938F99"],
               ].map(([mb, color]: any, i: number) => (
                 <View key={i} style={{ height: 10, width: `${Math.max(0, Math.min(100, (mb / Math.max(1, app.total)) * 100))}%`, backgroundColor: color }} />
               ))}
@@ -136,6 +145,8 @@ export function Speed(props: { onBack: () => void }) {
                 ["Engine", app.native, "#B69DF8"],
                 ["Images & graphics", app.graphics, "#EFB8C8"],
                 ["Code", app.code, "#A6D396"],
+                ...(app.other != null ? [["Other app memory", app.other, "#F2B8B5"]] : []),
+                ...(app.system != null ? [["Android's share", app.system, "#938F99"]] : []),
               ].map(([label, mb, color]: any) => (
                 <View key={label} style={{ flexDirection: "row", alignItems: "center", marginRight: 14, marginBottom: 4 }}>
                   <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: color, marginRight: 6 }} />

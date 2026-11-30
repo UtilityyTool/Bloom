@@ -33,6 +33,8 @@ internal object SpeedService {
     private var memWanted = false
     private var guardedThisTrip = false
     private var lastLighter = ""
+    private var lastFreed = 0L
+    private var lastLighterAt = 0L
     private var lastGuard = ""
     private var emit: ((String, String) -> Unit)? = null
 
@@ -80,6 +82,7 @@ internal object SpeedService {
                 memWanted = false
                 handler.removeCallbacks(memTick)
             }
+            cmd == "lighten-now" -> handler.post { lightenNow(onScreen = true) }
             cmd.startsWith("set:") -> {
                 val (k, v) = cmd.removePrefix("set:").split("=", limit = 2).let { it[0] to it.getOrElse(1) { "" } }
                 prefs?.edit()?.putString(k, v)?.apply()
@@ -113,7 +116,8 @@ internal object SpeedService {
         fun stat(name: String) = (m.getMemoryStat(name)?.toLongOrNull() ?: 0L) / 1024
         val json = "{\"total\":${m.totalPss / 1024},\"java\":${stat("summary.java-heap")},\"native\":${stat("summary.native-heap")}," +
             "\"graphics\":${stat("summary.graphics")},\"code\":${stat("summary.code")},\"stack\":${stat("summary.stack")}," +
-            "\"lighter\":\"$lastLighter\",\"guard\":\"$lastGuard\"}"
+            "\"other\":${stat("summary.private-other")},\"system\":${stat("summary.system")},\"swap\":${stat("summary.total-swap")}," +
+            "\"lighter\":\"$lastLighter\",\"lighterFreed\":$lastFreed,\"lighterAt\":$lastLighterAt,\"guard\":\"$lastGuard\"}"
         latestJson = json
         try {
             emit?.invoke("bloomMemory", json)
@@ -124,7 +128,7 @@ internal object SpeedService {
 
     // ---- Background ----
 
-    private val lighten = Runnable { if (visible == 0 && on("background")) lightenNow() }
+    private val lighten = Runnable { if (visible == 0 && on("background")) lightenNow(onScreen = false) }
     private val guardTick = object : Runnable {
         override fun run() {
             if (visible != 0) return
@@ -144,19 +148,23 @@ internal object SpeedService {
         handler.removeCallbacks(guardTick)
     }
 
-    /** Lets go of memory that isn't needed while Discord is away. */
-    private fun lightenNow() {
+    /**
+     * Lets go of memory Discord can rebuild later. [onScreen] = the user tapped "Free up memory now"
+     * while using Discord, so only caches go (nothing on screen disappears); in the background the
+     * clean-up goes further.
+     */
+    private fun lightenNow(onScreen: Boolean) {
         val a = app ?: return
         val done = mutableListOf<String>()
         val before = readMemory()?.totalPss ?: 0
-        // Android's own clean-up signal: Discord and its libraries free caches when they get it.
         Handler(a.mainLooper).post {
+            // Android's own clean-up signal: Discord and its libraries free caches when they get it.
             try {
-                a.onTrimMemory(ComponentCallbacks2.TRIM_MEMORY_MODERATE)
+                a.onTrimMemory(if (onScreen) ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW else ComponentCallbacks2.TRIM_MEMORY_COMPLETE)
                 done += "trim"
             } catch (_: Throwable) {
             }
-            // React Native's image cache (Fresco), if Discord uses it.
+            // React Native's image cache (Fresco), if Discord uses it: decoded pictures in memory.
             try {
                 val fresco = Class.forName("com.facebook.drawee.backends.pipeline.Fresco", false, a.classLoader)
                 val pipeline = fresco.getMethod("getImagePipeline").invoke(null)
@@ -166,11 +174,17 @@ internal object SpeedService {
             }
             handler.postDelayed({
                 Runtime.getRuntime().gc()
-                val after = readMemory()?.totalPss ?: 0
-                val freed = ((before - after) / 1024).coerceAtLeast(0)
-                lastLighter = "${done.joinToString("+")} freed $freed MB"
-                Log.i(TAG, "Lighter in the background: $lastLighter")
-            }, 2000)
+                Runtime.getRuntime().runFinalization()
+                Runtime.getRuntime().gc()
+                handler.postDelayed({
+                    val after = readMemory()?.totalPss ?: 0
+                    lastFreed = ((before - after) / 1024L).coerceAtLeast(0L)
+                    lastLighter = "${done.joinToString("+")} freed $lastFreed MB"
+                    lastLighterAt = System.currentTimeMillis()
+                    Log.i(TAG, "Lighter: $lastLighter")
+                    sendMemory()
+                }, 1500)
+            }, 500)
         }
     }
 

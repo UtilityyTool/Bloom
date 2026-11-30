@@ -187,7 +187,7 @@ class BloomLoader : IXposedHookZygoteInit, IXposedHookLoadPackage {
      * then the bundle itself. Returns null (and the plain bundle is run) if writing fails.
      */
     private fun withEnvironment(bundle: File): File? = try {
-        val env = "globalThis.__bloomEnv={loader:\"${Health.LOADER_VERSION}\",commands:[\"update\",\"reload\",\"mem\",\"set\"],bundle:\"$bundleSource\"};"
+        val env = "globalThis.__bloomEnv={loader:\"${Health.LOADER_VERSION}\",commands:[\"update\",\"reload\",\"mem\",\"set\",\"lighten\"],bundle:\"$bundleSource\"};"
         val run = File(bundle.parentFile, "run.js")
         run.outputStream().use { o ->
             o.write("${RemoteBundle.MARKER}\n$env\n".toByteArray())
@@ -512,7 +512,7 @@ private class Health(private val dir: File, private val buildId: String) {
     }
 
     companion object {
-        const val LOADER_VERSION = "0.5.1"
+        const val LOADER_VERSION = "0.5.2"
         const val MAX_STRIKES = 3
     }
 }
